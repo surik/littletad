@@ -1,0 +1,6 @@
+[submodule "third_party/pjproject"]
+	path = apps/tad-node/third_party/pjproject
+	url = https://github.com/pjsip/pjproject.git
+[submodule "third_party/cjson"]
+	path = apps/tad-node/third_party/cjson
+	url = https://github.com/DaveGamble/cJSON.git

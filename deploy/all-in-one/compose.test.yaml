@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Yury Gargay
+# SPDX-License-Identifier: GPL-3.0-or-later
+# For tests/all-in-one/run.sh: nothing published on the host, so it does not
+# clash with a running stack, and a second node, with accounts of its own.
+services:
+  caddy:
+    ports: !reset []
+  speedport:
+    ports: !reset []
+  second:
+    extends: {file: compose.yaml, service: speedport}
+    ports: !reset []
+    environment:
+      TAD_NODE_ID: second
+      TAD_RECORDINGS_DIR: /var/lib/littletad/recordings/second
+      TAD_SIP_PORT: "5062"
+      TAD_RTP_PORTS: 4050-4099
+  control:
+    volumes:
+      - ../../tests/all-in-one/accounts.json:/etc/littletad/accounts.json:ro

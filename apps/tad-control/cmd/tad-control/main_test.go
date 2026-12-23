@@ -1,0 +1,319 @@
+// SPDX-FileCopyrightText: 2026 Yury Gargay
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+	"time"
+
+	"littletad/tad-control/internal/config"
+	"littletad/tad-control/internal/node"
+	"littletad/tad-control/internal/proto"
+	"littletad/tad-control/internal/voicemail"
+)
+
+// The status page renders the summary, problems, SIP account cards with
+// their numbers and scenarios, local accounts, nodes and ended calls.
+func TestStatusPage(t *testing.T) {
+	cpu := 0.5
+	now := time.Now()
+	menu := []node.FlowStep{{Name: "Main menu"}, {Key: "1", Name: "Information"}, {Key: "3", Name: "PIN"}}
+	snap := node.Snapshot{
+		Nodes: []node.Status{
+			{ID: "n1", Version: "0.10.0", MaxCalls: 4, Connected: now,
+				Load: &proto.Heartbeat{Calls: 2, Rooms: 1, CPU: &cpu}, Draining: true},
+			{ID: "n2", Offline: true},
+		},
+		Online: 1, Registered: 1, SIPAccounts: 2, Local: []string{"conf"},
+		Accounts: []node.AccountView{
+			{ID: "acc-2", Node: "n1", Registrar: "sip.example.com", State: "failed", Code: 403, Since: now,
+				Lines: []node.LineView{{Line: "main", Numbers: []string{"+4930999"}, Driver: "node", Scenario: "support"}}},
+			{ID: "acc-1", Node: "n1", Registrar: "sip.example.com", State: "registered", Code: 200, ExpiresS: 600, Since: now,
+				Lines: []node.LineView{
+					{Line: "main", Numbers: []string{"+4930123"}, Driver: "node", Scenario: "menu", Steps: menu, Calls: 2},
+					{Line: "ext", Prefixes: []string{"+4930124"}, Driver: "node"},
+					{Line: "rest", Any: true, Driver: "control_plane"},
+				}},
+			{ID: "conf", Node: "n1", Local: true,
+				Lines: []node.LineView{{Own: "conf", Driver: "node", Scenario: "conf"}}},
+		},
+		Problems: []node.Problem{
+			{Kind: "offline", Node: "n2"},
+			{Kind: "draining", Node: "n1"},
+			{Kind: "registration", Node: "n1", Account: "acc-2", Code: 403, Since: now, Numbers: []string{"+4930999"}},
+		},
+		Recent: []node.EndedCall{{ID: "abcdef123456", Node: "n1", Account: "acc-1",
+			Line: "main", LastRoom: "room-7", Ended: now, Reason: "remote_hangup", Code: 200}},
+	}
+	var b strings.Builder
+	if err := statusPage.ExecuteTemplate(&b, "page", status{Snapshot: snap}); err != nil {
+		t.Fatal(err)
+	}
+	page := b.String()
+	for _, want := range []string{
+		"<b>1/2</b> nodes", "<b>1/2</b> accounts registered",
+		"Node <b>n2</b> is not connected", "Node <b>n1</b> is draining",
+		"SIP account <b>acc-2</b> on node <b>n1</b>: registration failed, 403", "&#43;4930999 do not ring here",
+		`class="acc bad"`, `class="tag ok">registered`, "renews every 600 s", "sip.example.com · node n1",
+		"&#43;4930123", "menu", "<span>Main menu</span><i>1</i><span>Information</span>", "2 calls",
+		"&#43;4930124…", "the rest is the extension", "any other number", "control plane decides",
+		`<details id="local">`, "reached only from inside: conf<", "own number",
+		"draining", "50%", "not connected", "room-7", "caller hung up",
+		fmt.Sprintf(`<time data-ms="%d">`, now.UnixMilli()), // the browser makes it local
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("page lacks %q", want)
+		}
+	}
+	// a failed account comes first, before the registered one
+	if strings.Index(page, ">acc-2<") > strings.Index(page, ">acc-1<") {
+		t.Error("the failed account is not first")
+	}
+	// a draining node gets no Drain button
+	if strings.Contains(page, "/api/drain?node=n1") {
+		t.Error("a draining node has a Drain button")
+	}
+}
+
+// Rooms get their controls; values in the button URLs are escaped.
+func TestStatusPageControls(t *testing.T) {
+	now := time.Now()
+	member := node.CallStatus{ID: "C1", Node: "n1", From: "sip:a@x", Room: "r 1&2", Joined: now,
+		State: "in room", Muted: true, Role: "listener", Started: now}
+	snap := node.Snapshot{
+		Nodes: []node.Status{{ID: "n1", Connected: now, MaxCalls: 4, Calls: []node.CallStatus{member}}},
+		Live:  []node.CallStatus{member},
+		Rooms: []node.Room{{Name: "r 1&2", Node: "n1", Members: []node.CallStatus{member}, Since: now,
+			Through: []string{"trunk", `b"c`}, Calling: []node.CallStatus{{ID: "C2", From: "+4930", Account: "trunk",
+				State: "calling", Outgoing: true, Started: now}}}},
+		Calls: 1,
+	}
+	var b strings.Builder
+	if err := statusPage.ExecuteTemplate(&b, "content", status{Snapshot: snap}); err != nil {
+		t.Fatal(err)
+	}
+	part := b.String()
+	for _, want := range []string{
+		`/api/room/end?node=n1&amp;room=r&#43;1%262`,
+		`/api/room/invite?node=n1&amp;room=r&#43;1%262`, `data-through="[&#34;trunk&#34;,&#34;b\&#34;c&#34;]"`,
+		`/api/call/hangup?node=n1&amp;call=C2`, ">calling<",
+		`/api/call/mute?node=n1&amp;call=C1&amp;muted=false`, ">Unmute<",
+		`/api/call/hangup?node=n1&amp;call=C1`, "listener", `/api/drain?node=n1`, "width:25%", `class="tag bad">muted`,
+	} {
+		if !strings.Contains(part, want) {
+			t.Errorf("part lacks %q", want)
+		}
+	}
+	// the call is on the room's card, not in the table of calls as well
+	if n := strings.Count(part, "/api/call/hangup?node=n1&amp;call=C1"); n != 1 {
+		t.Errorf("the call in the room is listed %d times", n)
+	}
+	if strings.Contains(part, "<script") {
+		t.Error("the part repeats the page's script")
+	}
+}
+
+// Every link in the top bar leads to a section of the page.
+func TestStatusPageSections(t *testing.T) {
+	var b strings.Builder
+	if err := statusPage.ExecuteTemplate(&b, "page", status{Voicemail: true}); err != nil {
+		t.Fatal(err)
+	}
+	links := regexp.MustCompile(`href="#(\w+)"`).FindAllStringSubmatch(b.String(), -1)
+	if len(links) < 5 {
+		t.Errorf("links: %v", links)
+	}
+	for _, l := range links {
+		if !strings.Contains(b.String(), `<section id="`+l[1]+`">`) {
+			t.Errorf("no section %q", l[1])
+		}
+	}
+}
+
+// The icon is the project's mark, unchanged, and a PNG for the rest.
+func TestIcon(t *testing.T) {
+	mark, err := os.ReadFile("../../../../docs/brand/mark.svg")
+	if errors.Is(err, os.ErrNotExist) {
+		t.Log("docs/brand is not here, the mark is not compared") // only apps/tad-control was copied
+	} else if string(mark) != markSVG {
+		t.Error("favicon.svg is not docs/brand/mark.svg")
+	}
+	if got := http.DetectContentType(markPNG); got != "image/png" {
+		t.Errorf("favicon.png is %s", got)
+	}
+	w := httptest.NewRecorder()
+	icon("image/svg+xml", []byte(markSVG))(w, httptest.NewRequest("GET", "/favicon.svg", nil))
+	if w.Header().Get("Content-Type") != "image/svg+xml" || w.Body.String() != markSVG {
+		t.Errorf("icon: %v", w.Header())
+	}
+}
+
+// The action endpoints: POST only, same origin only, known node.
+func TestActionGuards(t *testing.T) {
+	reg := node.NewRegistry(node.Config{})
+	h := action(reg, func(*node.Node, *http.Request) (string, error) { return "done", nil })
+	for _, tc := range []struct {
+		name, method string
+		hdr          map[string]string
+		code         int
+	}{
+		{"get", "GET", nil, http.StatusMethodNotAllowed},
+		{"other site", "POST", map[string]string{"Origin": "https://evil.example"}, http.StatusForbidden},
+		{"fetch metadata", "POST", map[string]string{"Sec-Fetch-Site": "cross-site"}, http.StatusForbidden},
+		{"same origin, no node", "POST", map[string]string{"Origin": "http://ctl.test", "Sec-Fetch-Site": "same-origin"}, http.StatusNotFound},
+		{"curl, no node", "POST", nil, http.StatusNotFound},
+	} {
+		r := httptest.NewRequest(tc.method, "http://ctl.test/api/call/hangup?node=n1&call=C1", nil)
+		for k, v := range tc.hdr {
+			r.Header.Set(k, v)
+		}
+		w := httptest.NewRecorder()
+		h(w, r)
+		if w.Code != tc.code {
+			t.Errorf("%s: %d, want %d", tc.name, w.Code, tc.code)
+		}
+	}
+}
+
+// The editor endpoints: GET the file, POST it back checked, nothing for
+// files the accounts file does not name, no POST from another site.
+func TestEditor(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "menu.json"), []byte(`{"start":"a","blocks":{"a":{"type":"hangup"}}}`), 0o644)
+	p := filepath.Join(dir, "accounts.json")
+	os.WriteFile(p, []byte(`{"nodes":{"n":{"accounts":[{"account":"a","user":"u","domain":"d","scenario":"menu.json"}]}}}`), 0o600)
+	store, err := config.Open(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reg := node.NewRegistry(node.Config{})
+	h := editor(reg,
+		func(r *http.Request) ([]byte, error, error) { return store.Scenario(r.URL.Query().Get("file")) },
+		func(r *http.Request, b []byte) (*config.Change, string, error) {
+			c, err := store.SetScenario(r.URL.Query().Get("file"), b)
+			return c, "", err
+		})
+	do := func(method, file, body string, hdr ...string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, "http://ctl.test/api/scenario?file="+url.QueryEscape(file), strings.NewReader(body))
+		for i := 0; i+1 < len(hdr); i += 2 {
+			r.Header.Set(hdr[i], hdr[i+1])
+		}
+		w := httptest.NewRecorder()
+		h(w, r)
+		return w
+	}
+	menu := filepath.Join(dir, "menu.json")
+	if w := do("GET", menu, ""); w.Code != 200 || !strings.Contains(w.Body.String(), `"start":"a"`) || w.Header().Get("X-Read-Only") != "" {
+		t.Errorf("get: %d %q", w.Code, w.Body)
+	}
+	if w := do("GET", p, ""); w.Code != 404 {
+		t.Errorf("the accounts file as a scenario: %d", w.Code)
+	}
+	if w := do("POST", menu, `{"start":"x","blocks":{"a":{"type":"hangup"}}}`); w.Code != 400 || !strings.Contains(w.Body.String(), "no such block") {
+		t.Errorf("bad scenario: %d %q", w.Code, w.Body)
+	}
+	if w := do("POST", menu, `{"start":"b","blocks":{"b":{"type":"hangup"}}}`, "Origin", "https://evil.example"); w.Code != 403 {
+		t.Errorf("cross-site: %d", w.Code)
+	}
+	if w := do("POST", menu, `{"start":"b","blocks":{"b":{"type":"hangup"}}}`); w.Code != 200 || !strings.Contains(w.Body.String(), "saved; no node connected") {
+		t.Errorf("save: %d %q", w.Code, w.Body)
+	}
+	if b, _ := os.ReadFile(menu); !strings.Contains(string(b), `"start":"b"`) {
+		t.Errorf("not saved: %s", b)
+	}
+}
+
+// Messages: listed on the page and in /api/status, played with ranges,
+// marked as heard, deleted.
+func TestMessages(t *testing.T) {
+	const id = "01a2942c-0000-7000-8000-000000000001"
+	dir := t.TempDir()
+	box := filepath.Join(dir, "n1", "voicemail", "home")
+	if err := os.MkdirAll(box, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for ext, text := range map[string]string{".wav": "RIFF0123456789",
+		".json": `{"caller":"<b>+4930123","called":"+4930999","account":"acc","line":"main","at":1766325600000,"duration_ms":65000}`} {
+		if err := os.WriteFile(filepath.Join(box, id+ext), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	store, err := voicemail.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reg := node.NewRegistry(node.Config{})
+	render := func(s status) string {
+		var b strings.Builder
+		if err := statusPage.ExecuteTemplate(&b, "content", s); err != nil {
+			t.Fatal(err)
+		}
+		return b.String()
+	}
+	query := "node=n1&mailbox=home&id=" + id
+	html := "node=n1&amp;mailbox=home&amp;id=" + id
+	page := render(newStatus(reg, store))
+	for _, want := range []string{"<b>1</b> new message<", "&lt;b&gt;&#43;4930123", "&#43;4930999", "1:05",
+		`data-ms="1766325600000"`, `data-play="/api/message/audio?` + html, `data-heard="/api/message/heard?` + html,
+		`data-api="/api/message/delete?` + html, `<tr class="new">`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("page lacks %q", want)
+		}
+	}
+	if p := render(newStatus(reg, nil)); strings.Contains(p, "essages") {
+		t.Error("messages on the page without -recordings")
+	}
+	b, _ := json.Marshal(newStatus(reg, store))
+	if !strings.Contains(string(b), `"NewMessages":1`) || !strings.Contains(string(b), `"Nodes":`) {
+		t.Errorf("status %s", b)
+	}
+
+	do := func(h http.HandlerFunc, method, query string, hdr ...string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, "http://ctl.test/x?"+query, nil)
+		for i := 0; i+1 < len(hdr); i += 2 {
+			r.Header.Set(hdr[i], hdr[i+1])
+		}
+		w := httptest.NewRecorder()
+		h(w, r)
+		return w
+	}
+	w := do(audio(store), "GET", query, "Range", "bytes=4-6")
+	if w.Code != http.StatusPartialContent || w.Body.String() != "012" || w.Header().Get("Content-Type") != "audio/wav" {
+		t.Errorf("audio: %d %q %v", w.Code, w.Body, w.Header())
+	}
+	if w := do(audio(store), "GET", "node=..&mailbox=home&id="+id); w.Code != http.StatusNotFound {
+		t.Errorf("a path: %d", w.Code)
+	}
+	del, heard := message(store.Delete, "deleted"), message(store.SetHeard, "heard")
+	if w := do(del, "GET", query); w.Code != http.StatusMethodNotAllowed {
+		t.Errorf("GET delete: %d", w.Code)
+	}
+	if w := do(del, "POST", query, "Origin", "https://evil.example"); w.Code != http.StatusForbidden {
+		t.Errorf("delete from another site: %d", w.Code)
+	}
+	if w := do(heard, "POST", query); w.Code != http.StatusOK {
+		t.Errorf("heard: %d", w.Code)
+	}
+	if s := newStatus(reg, store); s.NewMessages != 0 || len(s.Messages) != 1 {
+		t.Errorf("after heard: %+v", s.Messages)
+	} else if strings.Contains(render(s), "data-heard") {
+		t.Error("a heard message is marked again")
+	}
+	if w := do(del, "POST", query); w.Code != http.StatusOK {
+		t.Errorf("delete: %d", w.Code)
+	}
+	if w := do(del, "POST", query); w.Code != http.StatusNotFound {
+		t.Errorf("delete again: %d", w.Code)
+	}
+}

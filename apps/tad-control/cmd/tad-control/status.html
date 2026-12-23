@@ -1,0 +1,753 @@
+{{/*
+  SPDX-FileCopyrightText: 2026 Yury Gargay
+  SPDX-License-Identifier: GPL-3.0-or-later
+  The status page (html/template). "page" is the whole document; "content"
+  is what /?part=1 returns, and what the script swaps in every 2 seconds.
+  Data: status (main.go). Functions: since, dur, short, percent, moment,
+  q, reason, join, fill, json, mark (main.go). Layout: docs/mockups/status.html.
+*/}}
+
+{{define "page" -}}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>LittleTAD control plane</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #fff; --card: #f6f6f4; --line: #e3e2de;
+      --t: #1f1f1e; --t2: #6b6a66; --t3: #9a9994;
+      --ok: #2f7d32; --okbg: #e7f4e8;
+      --warn: #8a5a00; --warnbg: #fdf2dc;
+      --dan: #b3261e; --danbg: #fcebeb;
+      --acc: #1f63c9; --accbg: #e6f0fb;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #161616; --card: #1f1f1f; --line: #333;
+        --t: #eee; --t2: #a3a3a3; --t3: #777;
+        --ok: #8fd19a; --okbg: rgba(80,170,90,.18);
+        --warn: #f0c674; --warnbg: rgba(220,160,40,.18);
+        --dan: #f09595; --danbg: rgba(226,75,74,.18);
+        --acc: #8ab8f0; --accbg: rgba(55,138,221,.18);
+      }
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--t); font: 14px/1.45 system-ui, sans-serif; }
+    main { max-width: 76rem; margin: 0 auto; padding: 1.25rem 1.5rem 3rem; }
+    a { color: var(--acc); text-decoration: none; }
+    h1 { font-size: 1.25rem; margin: 0; }
+    h2 { font-size: 1rem; margin: 2rem 0 .6rem; display: flex; align-items: baseline; gap: .6rem; }
+    h2 .muted { font-weight: 400; font-size: 13px; }
+    .muted { color: var(--t2); }
+    .small { font-size: 12px; }
+    .mono { font-family: ui-monospace, Menlo, monospace; font-size: 12.5px; }
+    .nowrap { white-space: nowrap; }
+
+    /* top bar: the whole system in one line, each number a link to its
+       section; it stays in view */
+    .top {
+      position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem;
+      margin-bottom: 1rem; padding: .7rem 0; background: var(--bg); border-bottom: 1px solid var(--line);
+    }
+    .top .sp { flex: 1; }
+    .top svg { width: 2rem; height: 2rem; display: block; }
+    .brand { display: flex; align-items: center; gap: .6rem; }
+    .brand h1 { line-height: 1.15; }
+    .kpi { display: flex; flex-wrap: wrap; gap: .4rem; }
+    .kpi a { border: 1px solid var(--line); border-radius: 999px; padding: .1rem .7rem; font-size: 13px; background: var(--card); color: inherit; }
+    .kpi a:hover { border-color: var(--t3); }
+    .kpi b { font-weight: 600; }
+    .kpi .bad { color: var(--dan); background: var(--danbg); border-color: transparent; }
+
+    /* what happens comes first, what is set up below the line */
+    section { scroll-margin-top: 4.5rem; }
+    .setup { margin-top: 2.5rem; border-top: 1px solid var(--line); }
+    /* the bar takes several lines on a phone: too many to keep in view */
+    @media (max-width: 48rem) {
+      main { padding: .5rem 1rem 2rem; }
+      .top { position: static; }
+      section { scroll-margin-top: 0; }
+    }
+
+    /* problems: only while something is wrong, always first */
+    .problems { border-radius: 10px; background: var(--danbg); color: var(--dan); padding: .6rem .9rem .6rem 1.9rem; margin: 0 0 .5rem; }
+    .problems li { margin: .15rem 0; }
+    .problems .muted { color: inherit; opacity: .75; }
+
+    .dot { display: inline-block; width: .55rem; height: .55rem; border-radius: 50%; margin-right: .35rem; vertical-align: .05rem; background: var(--t3); }
+    .dot.ok { background: var(--ok); }
+    .dot.warn { background: #d39b1a; }
+    .dot.bad { background: var(--dan); }
+
+    /* tables scroll sideways when the window is narrower than they are */
+    .wide { overflow-x: auto; }
+    table { border-collapse: collapse; width: 100%; }
+    th, td { text-align: left; vertical-align: top; padding: .45rem .6rem; border-bottom: 1px solid var(--line); }
+    th { font-size: 11.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .03em; color: var(--t2); white-space: nowrap; }
+    td.acts { text-align: right; white-space: nowrap; }
+    tr.off td { color: var(--t3); }
+
+    .tag { display: inline-block; white-space: nowrap; padding: 0 .5rem; border-radius: 999px; font-size: 12px; border: 1px solid var(--line); background: var(--card); }
+    .tag.ok { color: var(--ok); background: var(--okbg); border-color: transparent; }
+    .tag.warn { color: var(--warn); background: var(--warnbg); border-color: transparent; }
+    .tag.bad { color: var(--dan); background: var(--danbg); border-color: transparent; }
+    .tag.acc { color: var(--acc); background: var(--accbg); border-color: transparent; }
+
+    button {
+      font: inherit; font-size: 12px; padding: .15rem .6rem; border-radius: 6px;
+      border: 1px solid var(--line); background: transparent; color: inherit;
+      cursor: pointer; white-space: nowrap;
+    }
+    button:hover { background: var(--card); }
+    button.danger { color: var(--dan); border-color: currentColor; }
+    button:disabled { opacity: .5; cursor: default; }
+
+    /* SIP accounts: one card each, registration on top, numbers below */
+    .acc { border: 1px solid var(--line); border-radius: 10px; margin: .6rem 0; overflow: hidden; }
+    .acc.bad { border-color: var(--dan); }
+    .acchead { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .7rem; padding: .5rem .75rem; background: var(--card); }
+    .acchead .name { font-weight: 600; }
+    .acc th, .acc td { padding-left: .75rem; }
+    .acc tr:last-child td { border-bottom: 0; }
+    /* the same columns in every card */
+    .acc table { table-layout: fixed; min-width: 34rem; }
+    .acc th:nth-child(1) { width: 42%; }
+    .acc th:nth-child(2) { width: 46%; }
+    .acc th:nth-child(3) { width: 12%; }
+
+    /* the start of a scenario, in words */
+    .flow { display: flex; flex-wrap: wrap; gap: .25rem; align-items: center; font-size: 12px; color: var(--t2); margin-top: .1rem; }
+    .flow span { border: 1px solid var(--line); border-radius: 4px; padding: 0 .35rem; }
+    .flow i { font-style: normal; color: var(--t3); }
+
+    details summary { cursor: pointer; color: var(--t2); font-size: 13px; margin: .6rem 0 .3rem; }
+
+    /* conference rooms: one card each */
+    .rooms { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(22rem, 100%), 1fr)); gap: .75rem; margin-bottom: .75rem; }
+    .room { border: 1px solid var(--line); border-radius: 10px; padding: .6rem .8rem; background: var(--card); }
+    .room h3 { margin: 0 0 .3rem; font-size: 14px; display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+    .room ul { list-style: none; margin: 0; padding: 0; }
+    .room li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .25rem 1rem; padding: .25rem 0; border-top: 1px solid var(--line); }
+    .room li:first-child { border-top: 0; }
+    /* a long name breaks inside the card; the buttons move under it */
+    .room .who { min-width: 0; overflow-wrap: anywhere; }
+    .room .r { display: flex; gap: .3rem; align-items: center; margin-left: auto; }
+
+    .bar { display: inline-block; width: 5rem; height: .4rem; border-radius: 3px; background: var(--line); vertical-align: middle; margin-right: .4rem; overflow: hidden; }
+    .bar b { display: block; height: 100%; background: var(--ok); }
+
+    /* the editor: a JSON file in a dialog */
+    a.edit { cursor: pointer; }
+    dialog#editor {
+      width: min(56rem, 94vw); max-height: 92vh; padding: 1rem 1.2rem;
+      border: 1px solid var(--line); border-radius: 12px; background: var(--bg); color: var(--t);
+    }
+    dialog#editor::backdrop { background: #0006; }
+    #editor h3 { margin: 0 0 .2rem; font-size: 1rem; }
+    #editor textarea {
+      width: 100%; height: min(60vh, 36rem); margin: .5rem 0; padding: .5rem .6rem;
+      font: 12.5px/1.45 ui-monospace, Menlo, monospace; tab-size: 2;
+      border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--t); resize: vertical;
+    }
+    #editor .err { color: var(--dan); white-space: pre-wrap; margin: 0 0 .5rem; font-size: 13px; }
+    #editor .btns { display: flex; gap: .5rem; align-items: center; }
+    #editor .btns .sp { flex: 1; }
+    #editor button { font-size: 13px; padding: .25rem .8rem; }
+    #editor button.primary { background: var(--acc); color: #fff; border-color: var(--acc); }
+
+    /* calling somebody into a room */
+    dialog#invite {
+      width: min(24rem, 94vw); padding: 1rem 1.2rem;
+      border: 1px solid var(--line); border-radius: 12px; background: var(--bg); color: var(--t);
+    }
+    dialog#invite::backdrop { background: #0006; }
+    #invite h3 { margin: 0 0 .6rem; font-size: 1rem; overflow-wrap: anywhere; }
+    #invite label { display: block; margin: 0 0 .7rem; font-size: 13px; color: var(--t2); }
+    #invite input, #invite select {
+      display: block; width: 100%; margin-top: .2rem; padding: .4rem .6rem; font: inherit; font-size: 16px;
+      border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--t);
+    }
+    #invite .err { color: var(--dan); margin: 0 0 .7rem; font-size: 13px; overflow-wrap: anywhere; }
+    #invite .btns { display: flex; gap: .5rem; justify-content: flex-end; }
+    #invite button { font-size: 13px; padding: .25rem .8rem; }
+    #invite button.primary { background: var(--acc); color: #fff; border-color: var(--acc); }
+
+    /* voicemail: a light for what nobody has heard yet, as on the machine */
+    tr.new td:nth-child(-n+2) { font-weight: 600; }
+    .light { display: inline-block; width: .55rem; height: .55rem; border-radius: 50%; margin-right: .4rem; background: transparent; }
+    tr.new .light { background: #e4572e; }
+    .kpi .new b { color: #e4572e; }
+
+    /* the player stays while the page refreshes */
+    #player {
+      position: sticky; bottom: 0; display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .8rem;
+      padding: .5rem 1.5rem; border-top: 1px solid var(--line); background: var(--card);
+    }
+    #player[hidden] { display: none; }
+    #player audio { flex: 1 1 14rem; height: 2.2rem; min-width: 0; }
+
+    /* the answer to a button, bottom right */
+    #msg {
+      position: fixed; bottom: 1rem; right: 1rem; max-width: 30rem;
+      padding: .5rem .8rem; border-radius: 8px; background: #333; color: #fff; display: none;
+    }
+    #msg.err { background: var(--dan); }
+  </style>
+</head>
+<body>
+  <main id="app">{{template "content" .}}</main>
+  <div id="player" hidden>
+    <span id="pl-title" class="small"></span>
+    <audio id="pl-audio" controls preload="none"></audio>
+    <button type="button" id="pl-close">Close</button>
+  </div>
+  <div id="msg" role="status"></div>
+
+  <dialog id="editor">
+    <h3 id="ed-title"></h3>
+    <div id="ed-note" class="muted small"></div>
+    <textarea id="ed-text" spellcheck="false" autocomplete="off"></textarea>
+    <p id="ed-err" class="err" hidden></p>
+    <div class="btns">
+      <button type="button" id="ed-format">Format</button>
+      <span class="sp"></span>
+      <button type="button" id="ed-close">Close</button>
+      <button type="button" id="ed-save" class="primary">Save</button>
+    </div>
+  </dialog>
+
+  <dialog id="invite">
+    <form id="in-form">
+      <h3 id="in-title"></h3>
+      <label>Phone number or SIP address
+        <input id="in-to" name="to" required autocomplete="off" inputmode="tel" placeholder="+49 30 1234567"></label>
+      <label>Call through
+        <select id="in-account" name="account"></select></label>
+      <p id="in-err" class="err" role="alert" hidden></p>
+      <div class="btns">
+        <button type="button" id="in-close">Close</button>
+        <button type="submit" id="in-call" class="primary">Call</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script>
+  (function () {
+    var app = document.getElementById('app');
+    var msg = document.getElementById('msg');
+    var busy = 0, offline = false, timer;
+
+    function show(text, err) {
+      msg.textContent = text;
+      msg.className = err ? 'err' : '';
+      msg.style.display = 'block';
+      clearTimeout(timer);
+      timer = setTimeout(function () { msg.style.display = 'none'; }, err ? 6000 : 2500);
+    }
+
+    // moments in the reader's time zone, not the server's
+    function localTimes() {
+      app.querySelectorAll('time[data-ms]').forEach(function (t) {
+        t.textContent = new Date(+t.dataset.ms).toLocaleString([], {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'});
+      });
+    }
+    localTimes();
+
+    // the content part again, unless a button is waiting for its answer;
+    // folded parts (details with an id) stay as the user left them
+    function refresh() {
+      if (busy) return;
+      fetch('/?part=1', {cache: 'no-store'})
+        .then(function (r) {
+          if (!r.ok) throw new Error(r.status);
+          return r.text();
+        })
+        .then(function (html) {
+          var open = {};
+          app.querySelectorAll('details[id]').forEach(function (d) { open[d.id] = d.open; });
+          app.innerHTML = html;
+          localTimes();
+          app.querySelectorAll('details[id]').forEach(function (d) {
+            if (d.id in open) d.open = open[d.id];
+          });
+          var t = app.querySelector('[data-title]');
+          document.title = t ? t.dataset.title : 'LittleTAD control plane';
+          if (offline) { offline = false; show('connected again'); }
+        })
+        .catch(function () {
+          if (!offline) { offline = true; show('control plane not reachable', true); }
+        });
+    }
+    setInterval(refresh, 2000);
+
+    // the editor: [data-edit] opens the JSON at that URL; Save checks that it
+    // is JSON and posts it back, the control plane checks the rest and
+    // sends the nodes their new configuration. The page waits meanwhile.
+    var ed = document.getElementById('editor');
+    var edText = document.getElementById('ed-text');
+    var edErr = document.getElementById('ed-err');
+    var edSave = document.getElementById('ed-save');
+    var edURL = '', edSaved = '';
+
+    function edError(text) {
+      edErr.textContent = text || '';
+      edErr.hidden = !text;
+    }
+
+    document.addEventListener('click', function (e) {
+      var a = e.target.closest('[data-edit]');
+      if (!a) return;
+      e.preventDefault();
+      edURL = a.dataset.edit;
+      document.getElementById('ed-title').textContent = a.dataset.title || 'Edit';
+      document.getElementById('ed-note').textContent = 'loading…';
+      edText.value = '';
+      edError('');
+      busy++;
+      ed.showModal();
+      fetch(edURL, {cache: 'no-store'})
+        .then(function (r) {
+          return r.text().then(function (t) {
+            if (!r.ok) throw new Error(t.trim() || r.statusText);
+            var ro = r.headers.get('X-Read-Only');
+            edText.value = edSaved = t;
+            edText.readOnly = !!ro;
+            edSave.disabled = !!ro;
+            document.getElementById('ed-note').textContent = ro
+              ? 'View only: ' + ro
+              : (a.dataset.note || '') + ' Saving sends the nodes their new configuration.';
+          });
+        })
+        .catch(function (err) {
+          document.getElementById('ed-note').textContent = '';
+          edSave.disabled = true;
+          edError(err.message);
+        });
+    });
+
+    ed.addEventListener('close', function () { busy--; });
+    ed.addEventListener('cancel', function (e) {
+      if (edText.value !== edSaved && !confirm('Close without saving?')) e.preventDefault();
+    });
+    document.getElementById('ed-close').addEventListener('click', function () {
+      if (edText.value === edSaved || confirm('Close without saving?')) ed.close();
+    });
+    document.getElementById('ed-format').addEventListener('click', function () {
+      try {
+        edText.value = JSON.stringify(JSON.parse(edText.value), null, 2) + '\n';
+        edError('');
+      } catch (err) { edError('Not JSON: ' + err.message); }
+    });
+    edSave.addEventListener('click', function () {
+      try { JSON.parse(edText.value); } catch (err) { edError('Not JSON: ' + err.message); return; }
+      edError('');
+      edSave.disabled = true;
+      fetch(edURL, {method: 'POST', body: edText.value})
+        .then(function (r) {
+          return r.text().then(function (t) {
+            if (!r.ok) { edError(t.trim() || r.statusText); return; }
+            edSaved = edText.value;
+            ed.close();
+            show(t.trim());
+          });
+        })
+        .catch(function () { edError('request failed'); })
+        .then(function () { edSave.disabled = false; });
+    });
+
+    // [data-invite] asks whom to call into a room and posts it there; the
+    // page waits while the dialog is open
+    var inv = document.getElementById('invite');
+    var invErr = document.getElementById('in-err');
+    var invCall = document.getElementById('in-call');
+    var invURL = '';
+
+    function invError(text) {
+      invErr.textContent = text || '';
+      invErr.hidden = !text;
+    }
+
+    document.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-invite]');
+      if (!b) return;
+      invURL = b.dataset.invite;
+      document.getElementById('in-title').textContent = 'Call somebody into ' + b.dataset.room;
+      document.getElementById('in-to').value = '';
+      var sel = document.getElementById('in-account');
+      var through = JSON.parse(b.dataset.through);
+      sel.replaceChildren.apply(sel, through.map(function (a) { return new Option(a, a); }));
+      invError('');
+      busy++;
+      inv.showModal();
+      document.getElementById('in-to').focus();
+    });
+    inv.addEventListener('close', function () { busy--; refresh(); });
+    document.getElementById('in-close').addEventListener('click', function () { inv.close(); });
+    document.getElementById('in-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      invError('');
+      invCall.disabled = true;
+      fetch(invURL, {method: 'POST', body: new URLSearchParams(new FormData(e.target))})
+        .then(function (r) {
+          return r.text().then(function (t) {
+            if (!r.ok) { invError(t.trim() || r.statusText); return; }
+            inv.close();
+            show('calling…');
+          });
+        })
+        .catch(function () { invError('request failed'); })
+        .then(function () { invCall.disabled = false; });
+    });
+
+    // [data-play] plays a message in the player, outside the refreshed
+    // part, and marks it as heard once it has begun
+    var player = document.getElementById('player');
+    var audio = document.getElementById('pl-audio');
+    var heardURL = '';
+
+    document.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-play]');
+      if (!b) return;
+      heardURL = b.dataset.heard || '';
+      document.getElementById('pl-title').textContent = b.dataset.title;
+      player.hidden = false;
+      audio.src = b.dataset.play;
+      audio.play().catch(function () {});     // an error event says why
+    });
+    audio.addEventListener('playing', function () {
+      if (!heardURL) return;
+      fetch(heardURL, {method: 'POST'}).then(refresh, function () {});
+      heardURL = '';
+    });
+    audio.addEventListener('error', function () {
+      if (audio.getAttribute('src')) show('the message cannot be played', true);
+    });
+    function closePlayer() {
+      audio.pause();
+      audio.removeAttribute('src');
+      audio.load();
+      player.hidden = true;
+    }
+    document.getElementById('pl-close').addEventListener('click', closePlayer);
+
+    // buttons: POST to data-api, after data-confirm if there is one
+    document.addEventListener('click', function (e) {
+      var b = e.target.closest('button[data-api]');
+      if (!b) return;
+      if (b.dataset.confirm && !confirm(b.dataset.confirm)) return;
+      busy++;
+      b.disabled = true;
+      fetch(b.dataset.api, {method: 'POST'})
+        .then(function (r) {
+          return r.text().then(function (t) { show(t.trim() || r.statusText, !r.ok); });
+        })
+        .catch(function () { show('request failed', true); })
+        .then(function () { busy--; refresh(); });
+    });
+  })();
+  </script>
+</body>
+</html>
+{{- end}}
+
+
+{{/* the numbers a line answers */}}
+{{define "answers" -}}
+{{if .Own}}<span class="mono">{{.Own}}</span>{{end}}
+{{range .Numbers}}<div class="mono">{{.}}</div>{{end}}
+{{range .Prefixes}}<div class="mono">{{.}}…</div>{{end}}
+{{if .Any}}<div>any other number</div>{{end}}
+<div class="muted small">
+  {{- if .Own}}the account's own number{{else}}line {{.Line}}{{end}}
+  {{- if .Prefixes}} · prefix: the rest is the extension{{end -}}
+</div>
+{{- end}}
+
+{{/* what answers a line: the scenario and its start, in words */}}
+{{define "scenario" -}}
+{{if eq .Driver "control_plane"}}
+<span class="muted">control plane decides</span>
+{{else}}
+{{if .File}}<a class="edit" href="#" data-edit="/api/scenario?file={{q .File}}"
+   data-title="Scenario {{.Scenario}}" data-note="{{.File}}.">{{.Scenario}}</a>
+{{- else}}<span class="muted">inline scenario</span>{{end}}
+{{with .Steps}}
+<div class="flow">{{range .}}{{if .Key}}<i>{{.Key}}</i>{{end}}<span>{{.Name}}</span>{{end}}</div>
+{{end}}
+{{end}}
+{{- end}}
+
+
+{{define "content" -}}
+<span hidden data-title="{{.Calls}} call{{if ne .Calls 1}}s{{end}}, {{len .Rooms}} room{{if ne (len .Rooms) 1}}s{{end}} · LittleTAD"></span>
+{{$multi := gt (len .Nodes) 1}}
+
+<header class="top">
+  <div class="brand">
+    {{mark}}
+    <div><h1>LittleTAD</h1><div class="muted small">control plane {{.Version}}</div></div>
+  </div>
+  <nav class="kpi" aria-label="Sections">
+    <a href="#live"><b>{{.Calls}}</b> call{{if ne .Calls 1}}s{{end}}</a>
+    <a href="#live"><b>{{len .Rooms}}</b> room{{if ne (len .Rooms) 1}}s{{end}}</a>
+    {{if .Voicemail}}<a href="#messages"{{if .NewMessages}} class="new"{{end}}><b>{{.NewMessages}}</b> new message{{if ne .NewMessages 1}}s{{end}}</a>{{end}}
+    <a href="#recent">Recent</a>
+    <a href="#accounts"{{if lt .Registered .SIPAccounts}} class="bad"{{end}}>{{if .SIPAccounts}}<b>{{.Registered}}/{{.SIPAccounts}}</b> accounts registered{{else}}Accounts{{end}}</a>
+    <a href="#nodes"{{if lt .Online (len .Nodes)}} class="bad"{{end}}><b>{{.Online}}/{{len .Nodes}}</b> nodes</a>
+  </nav>
+  <div class="sp"></div>
+  <span class="muted small">updated every 2 s · <a href="/api/status">JSON</a></span>
+</header>
+
+{{with .Problems}}
+<ul class="problems">
+  {{range .}}
+  {{if eq .Kind "registration"}}
+  <li>SIP account <b>{{.Account}}</b> on node <b>{{.Node}}</b>: registration failed{{if .Code}}, {{.Code}}{{end}}
+    <span class="muted">{{with since .Since}}· for {{.}} {{end}}{{with .Numbers}}· {{join . ", "}} do not ring here{{end}}</span></li>
+  {{else if eq .Kind "offline"}}
+  <li>Node <b>{{.Node}}</b> is not connected <span class="muted">· its accounts do not ring</span></li>
+  {{else if eq .Kind "draining"}}
+  <li>Node <b>{{.Node}}</b> {{if .Drained}}is drained{{else}}is draining{{end}} <span class="muted">· it takes no new calls</span></li>
+  {{end}}
+  {{end}}
+</ul>
+{{end}}
+
+<section id="live">
+<h2>Live <span class="muted">rooms, and the calls outside them</span></h2>
+{{if .Rooms}}
+<div class="rooms">
+  {{range $rm := .Rooms}}
+  <div class="room">
+    <h3>
+      <span>{{.Name}} <span class="muted small">{{len .Members}} in room · {{since .Since}}{{if $multi}} · node {{.Node}}{{end}}</span></span>
+      <span class="r">
+        {{if .Through}}
+        <button data-invite="/api/room/invite?node={{q .Node}}&amp;room={{q .Name}}"
+                data-room="{{.Name}}" data-through="{{json .Through}}">Call in…</button>
+        {{end}}
+        <button class="danger"
+                data-api="/api/room/end?node={{q .Node}}&amp;room={{q .Name}}"
+                data-confirm="End room {{.Name}}? Everyone in it is hung up.">End room</button>
+      </span>
+    </h3>
+    <ul>
+      {{range .Members}}
+      <li>
+        <span class="who">
+          {{.From}}
+          {{if .Outgoing}}<span class="muted small">called via {{.Account}}</span>{{end}}
+          {{if not .Outgoing}}{{with or .Called .Account}}<span class="muted small">via {{.}}</span>{{end}}{{end}}
+          {{if eq .Role "listener"}}<span class="tag">listener</span>{{end}}
+          {{if .Muted}}<span class="tag bad">muted</span>{{end}}
+        </span>
+        <span class="r">
+          <span class="muted small">{{since .Joined}}</span>
+          {{if .Muted}}
+          <button data-api="/api/call/mute?node={{q $rm.Node}}&amp;call={{q .ID}}&amp;muted=false">Unmute</button>
+          {{else}}
+          <button data-api="/api/call/mute?node={{q $rm.Node}}&amp;call={{q .ID}}&amp;muted=true">Mute</button>
+          {{end}}
+          <button class="danger"
+                  data-api="/api/call/hangup?node={{q $rm.Node}}&amp;call={{q .ID}}"
+                  data-confirm="Remove {{.From}} from {{$rm.Name}}? Their call is hung up.">Remove</button>
+        </span>
+      </li>
+      {{end}}
+      {{range .Calling}}
+      <li>
+        <span class="who">{{.From}} <span class="muted small">via {{.Account}}</span> <span class="tag warn">calling</span></span>
+        <span class="r">
+          <span class="muted small">{{since .Started}}</span>
+          <button class="danger" data-api="/api/call/hangup?node={{q $rm.Node}}&amp;call={{q .ID}}">Cancel</button>
+        </span>
+      </li>
+      {{end}}
+    </ul>
+  </div>
+  {{end}}
+</div>
+{{end}}
+{{/* a call in a room is on its card, not here again */}}
+{{$outside := false}}{{range .Live}}{{if not .Room}}{{$outside = true}}{{end}}{{end}}
+{{if $outside}}
+<div class="wide">
+  <table>
+    <tr><th>From</th><th>Called</th><th>State</th><th>Where</th><th>Digits</th><th>Time</th>{{if $multi}}<th>Node</th>{{end}}<th></th></tr>
+    {{range .Live}}{{if not .Room}}
+    <tr>
+      <td>{{.From}}<div class="muted mono small" title="{{.ID}}">{{if .Outgoing}}called by us{{else}}{{.Remote}}{{end}}</div></td>
+      <td>{{if .Called}}<span class="mono">{{.Called}}</span>{{end}}<div class="muted small">{{.Account}}{{with .Line}} · {{.}}{{end}}</div></td>
+      <td><span class="tag {{if or (eq .State "ringing") (eq .State "calling")}}warn{{else if eq .State "bridged"}}acc{{end}}">{{.State}}</span></td>
+      <td>
+        {{if .Peer}}{{.Peer}}{{else}}{{.Now}}{{end}}
+      </td>
+      <td class="mono">{{.Digits}}</td>
+      <td class="nowrap">{{since .Started}}{{if not .Answered.IsZero}} <span class="muted small">talk {{since .Answered}}</span>{{end}}</td>
+      {{if $multi}}<td class="mono">{{.Node}}</td>{{end}}
+      <td class="acts">
+        <button class="danger"
+                data-api="/api/call/hangup?node={{q .Node}}&amp;call={{q .ID}}"
+                data-confirm="Hang up the call {{if .Outgoing}}to{{else}}from{{end}} {{.From}}?">Hang up</button>
+      </td>
+    </tr>
+    {{end}}{{end}}
+  </table>
+</div>
+{{else if not .Rooms}}
+<p class="muted">No calls right now.</p>
+{{end}}
+</section>
+
+{{if .Voicemail}}
+<section id="messages">
+<h2>Messages <span class="muted">{{if .Messages}}{{len .Messages}} · {{.NewMessages}} new{{end}}</span></h2>
+{{if .Messages}}
+<div class="wide">
+  <table>
+    <tr><th>Left</th><th>From</th><th>Called</th><th>Length</th><th>Mailbox</th>{{if $multi}}<th>Node</th>{{end}}<th></th></tr>
+    {{range .Messages}}
+    {{$is := printf "node=%s&mailbox=%s&id=%s" (q .Node) (q .Mailbox) (q .ID)}}
+    {{$from := or .Caller "unknown caller"}}
+    <tr{{if not .Heard}} class="new"{{end}}>
+      <td class="nowrap"><span class="light"{{if not .Heard}} title="new"{{end}}></span><time data-ms="{{.At}}">{{moment .Time}}</time></td>
+      <td>{{$from}}</td>
+      <td>{{if .Called}}<span class="mono">{{.Called}}</span>{{end}}<div class="muted small">{{.Account}}{{with .Line}} · {{.}}{{end}}</div></td>
+      <td class="nowrap">{{dur .Duration}}</td>
+      <td>{{.Mailbox}}</td>
+      {{if $multi}}<td class="mono">{{.Node}}</td>{{end}}
+      <td class="acts">
+        <button data-play="/api/message/audio?{{$is}}"{{if not .Heard}} data-heard="/api/message/heard?{{$is}}"{{end}}
+                data-title="{{$from}}, {{dur .Duration}}">Play</button>
+        <button class="danger" data-api="/api/message/delete?{{$is}}"
+                data-confirm="Delete the message from {{$from}}? It cannot be brought back.">Delete</button>
+      </td>
+    </tr>
+    {{end}}
+  </table>
+</div>
+{{else}}
+<p class="muted">No messages.</p>
+{{end}}
+</section>
+{{end}}
+
+<section id="recent">
+<h2>Recently ended</h2>
+{{if .Recent}}
+<div class="wide">
+  <table>
+    <tr><th>Ended</th><th>From</th><th>Called</th><th>Talk</th><th>Last room</th><th>Reason</th>{{if $multi}}<th>Node</th>{{end}}</tr>
+    {{range .Recent}}
+    <tr>
+      <td class="nowrap"><time data-ms="{{.Ended.UnixMilli}}">{{moment .Ended}}</time></td>
+      <td>{{.From}}{{if .Outgoing}}<div class="muted small">called by us</div>{{end}}</td>
+      <td>{{if .Called}}<span class="mono">{{.Called}}</span>{{end}}<div class="muted small">{{.Account}}{{with .Line}} · {{.}}{{end}}</div></td>
+      <td>{{if .Talk}}{{dur .Talk}}{{else}}<span class="muted">not answered</span>{{end}}</td>
+      <td>{{.LastRoom}}</td>
+      <td>{{reason .Reason .Outgoing}}{{if .Code}} <span class="muted">{{.Code}}</span>{{end}}</td>
+      {{if $multi}}<td class="mono">{{.Node}}</td>{{end}}
+    </tr>
+    {{end}}
+  </table>
+</div>
+{{else}}
+<p class="muted">None yet.</p>
+{{end}}
+</section>
+
+<div class="setup">
+<section id="accounts">
+<h2>SIP accounts <span class="muted">and the numbers each one answers</span></h2>
+{{range .Accounts}}{{if not .Local}}
+<div class="acc{{if eq .State "failed"}} bad{{end}}">
+  <div class="acchead">
+    <span class="name"><span class="dot {{if eq .State "registered"}}ok{{else if eq .State "failed"}}bad{{end}}"></span>{{.ID}}</span>
+    <span class="muted small">{{.Registrar}}{{if $multi}} · node {{.Node}}{{end}}</span>
+    {{if eq .State "registered"}}<span class="tag ok">registered</span>
+    {{else if eq .State "failed"}}<span class="tag bad">failed</span>
+    {{else if .State}}<span class="tag">{{.State}}</span>
+    {{else}}<span class="tag">pending</span>{{end}}
+    <span class="muted small">
+      {{- if .Code}}{{.Code}}{{end}}
+      {{- if .ExpiresS}} · renews every {{.ExpiresS}} s{{end}}
+      {{- with since .Since}} · for {{.}}{{end -}}
+    </span>
+  </div>
+  <div class="wide"><table>
+    <tr><th>Answers</th><th>Scenario</th><th>Now</th></tr>
+    {{$down := ne .State "registered"}}
+    {{range .Lines}}
+    <tr{{if $down}} class="off"{{end}}>
+      <td>{{template "answers" .}}</td>
+      <td>{{template "scenario" .}}</td>
+      <td>{{if .Calls}}<span class="tag acc">{{.Calls}} call{{if gt .Calls 1}}s{{end}}</span>{{else}}<span class="muted">—</span>{{end}}</td>
+    </tr>
+    {{end}}
+  </table></div>
+</div>
+{{end}}{{end}}
+{{if not .SIPAccounts}}<p class="muted">No SIP accounts with a registrar.</p>{{end}}
+
+{{with .Local}}
+<details id="local">
+  <summary>Local accounts · no registrar, reached only from inside: {{join . ", "}}</summary>
+  <div class="wide"><table>
+    <tr><th>Account</th>{{if $multi}}<th>Node</th>{{end}}<th>Answers</th><th>Scenario</th><th>Now</th></tr>
+    {{range $.Accounts}}{{if .Local}}{{$a := .}}{{range .Lines}}
+    <tr>
+      <td class="mono">{{$a.ID}}</td>
+      {{if $multi}}<td class="mono">{{$a.Node}}</td>{{end}}
+      <td>{{template "answers" .}}</td>
+      <td>{{template "scenario" .}}</td>
+      <td>{{if .Calls}}<span class="tag acc">{{.Calls}}</span>{{else}}<span class="muted">—</span>{{end}}</td>
+    </tr>
+    {{end}}{{end}}{{end}}
+  </table></div>
+</details>
+{{end}}
+</section>
+
+<section id="nodes">
+<h2>Nodes</h2>
+{{if .Nodes}}
+<div class="wide">
+  <table>
+    <tr><th>Node</th><th>State</th><th>Calls</th><th>CPU</th><th>Version</th><th>Connected</th><th></th></tr>
+    {{range .Nodes}}
+    <tr{{if .Offline}} class="off"{{end}}>
+      <td class="mono">{{.ID}}</td>
+      <td class="nowrap">
+        {{if .Offline}}<span class="dot bad"></span>not connected
+        {{else if .Drained}}<span class="dot warn"></span>drained
+        {{else if .Draining}}<span class="dot warn"></span>draining <span class="muted small">· {{len .Calls}} call(s) left</span>
+        {{else}}<span class="dot ok"></span>online{{end}}
+      </td>
+      <td class="nowrap">{{if not .Offline}}<span class="bar"><b style="width:{{fill (len .Calls) .MaxCalls}}%"></b></span>{{len .Calls}} / {{.MaxCalls}}{{end}}</td>
+      <td>{{with .Load}}{{percent .CPU}}{{end}}</td>
+      <td class="muted">{{.Version}}</td>
+      <td class="muted">{{since .Connected}}</td>
+      <td class="acts">
+        <button data-edit="/api/node/config?node={{q .ID}}" data-title="Node {{.ID}}"
+                data-note="Its part of the accounts file; passwords show as ********, which keeps them.">Config</button>
+        {{if not (or .Offline .Draining)}}
+        <button data-api="/api/drain?node={{q .ID}}"
+                data-confirm="Drain node {{.ID}}? It takes no new calls; the calls on it go on until they end.">Drain</button>
+        {{end}}
+      </td>
+    </tr>
+    {{end}}
+  </table>
+</div>
+{{else}}
+<p class="muted">No nodes connected.</p>
+{{end}}
+</section>
+</div>
+{{- end}}

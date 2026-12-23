@@ -1,0 +1,22 @@
+{
+  "format": 1,
+  "name": "Meeting for three",
+  "start": "pin",
+  "blocks": {
+    "pin": {
+      "type": "input", "name": "PIN entry",
+      "prompt": {"files": ["enter_pin.wav"], "loop": true},
+      "digits": 4, "accept": ["1234"], "next": "room",
+      "invalid": {"files": ["pin_wrong.wav"]},
+      "attempts": 3, "exhausted": "bye",
+      "silence": {"s": 30, "next": "bye"}
+    },
+    "room": {
+      "type": "room", "name": "Meeting room", "room": "meeting",
+      "max_participants": 3, "announce": ["joined.wav"], "full": "full"
+    },
+    "full": {"type": "message", "name": "Three are in already", "files": ["room_full.wav"], "next": "end"},
+    "bye": {"type": "message", "name": "Goodbye", "files": ["bye.wav"], "next": "end"},
+    "end": {"type": "hangup"}
+  }
+}

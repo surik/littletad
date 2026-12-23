@@ -1,0 +1,81 @@
+{
+  "dial_allow": [],
+  "dtmf_methods": [
+    "rfc4733",
+    "info",
+    "inband"
+  ],
+  "nodes": {
+    "speedport": {
+      "accounts": [
+        {
+          "account": "speedport",
+          "user": "**71",
+          "auth_user": "nutzer-1@speedport.ip",
+          "password": "PASSWORD",
+          "domain": "speedport.ip",
+          "registrar": "sip:192.168.1.1",
+          "transport": "udp",
+          "expires_s": 600,
+          "scenario": "menu.json"
+        },
+        {
+          "account": "easybell",
+          "user": "K0000000T1",
+          "auth_user": "K0000000T1",
+          "password": "PASSWORD",
+          "domain": "sip.easybell.de",
+          "registrar": "sip:sip.easybell.de",
+          "transport": "udp",
+          "expires_s": 600,
+          "country_code": "49",
+          "lines": [
+            {
+              "line": "main",
+              "numbers": [
+                "+49 30 0000000"
+              ],
+              "scenario": "menu.json"
+            }
+          ]
+        },
+        {
+          "account": "menu",
+          "user": "menu",
+          "domain": "demo.invalid",
+          "scenario": "menu.json"
+        },
+        {
+          "account": "conf",
+          "user": "conf",
+          "domain": "demo.invalid",
+          "scenario": "conf.json"
+        },
+        {
+          "account": "meeting",
+          "user": "meeting",
+          "domain": "demo.invalid",
+          "scenario": "meeting.json"
+        },
+        {
+          "account": "support",
+          "user": "support",
+          "domain": "demo.invalid",
+          "scenario": "support.json"
+        },
+        {
+          "account": "office",
+          "user": "office",
+          "domain": "demo.invalid",
+          "scenario": "office.json"
+        },
+        {
+          "account": "voicemail",
+          "user": "voicemail",
+          "domain": "demo.invalid",
+          "scenario": "voicemail.json"
+        }
+      ]
+    }
+  }
+}

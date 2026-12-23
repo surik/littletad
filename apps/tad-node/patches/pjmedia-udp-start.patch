@@ -1,0 +1,68 @@
+pjmedia: UDP media transport, no more calls that never receive
+
+transport_media_start() queued the first read and only then set "started".
+A packet handled in between, by the media thread, found it unset: the
+callback returned without queuing the next read, and the call received
+nothing until its end. transport_restart() had the same order.
+
+Applies to pjproject 2.18 (CMakeLists.txt puts the patched file in the build).
+
+--- a/pjmedia/src/pjmedia/transport_udp.c
++++ b/pjmedia/src/pjmedia/transport_udp.c
+@@ -1462,6 +1462,11 @@
+     pj_ioqueue_op_key_init(&udp->rtcp_read_op, sizeof(udp->rtcp_read_op));
+     pj_ioqueue_op_key_init(&udp->rtcp_write_op, sizeof(udp->rtcp_write_op));
+ 
++    /* Set before the first read: on_rx_rtp() and on_rx_rtcp() stop reading
++     * for good if a packet comes while it is not set.
++     */
++    udp->started = PJ_TRUE;
++
+     TRACE_((udp->base.name, "media_start(): before recvfrom RTP"));
+ 
+     /* Kick off pending RTP read from the ioqueue */
+@@ -1473,6 +1478,7 @@
+     if (status != PJ_EPENDING) {
+         PJ_PERROR(3, (udp->base.name, status,
+                       "media_start(): recvfrom RTP failed"));
++        udp->started = PJ_FALSE;
+         return status;
+     }
+ 
+@@ -1488,12 +1494,11 @@
+     if (status != PJ_EPENDING) {
+         PJ_PERROR(3, (udp->base.name, status,
+                       "media_start(): recvfrom RTCP failed"));
++        udp->started = PJ_FALSE;
+         pj_ioqueue_clear_key(udp->rtp_key);
+         return status;
+     }
+ 
+-    udp->started = PJ_TRUE;
+-
+     PJ_LOG(4,(udp->base.name, "UDP media transport started"));
+ 
+     return PJ_SUCCESS;
+@@ -1635,6 +1640,9 @@
+     if (status != PJ_SUCCESS)
+         goto on_error;
+ 
++    /* Before the read, as in transport_media_start() */
++    udp->started = PJ_TRUE;
++
+     if (is_rtp) {
+         size = sizeof(udp->rtp_pkt);
+         status = pj_ioqueue_recvfrom(udp->rtp_key, &udp->rtp_read_op,
+@@ -1651,11 +1659,11 @@
+     if (status != PJ_EPENDING)
+         goto on_error;
+ 
+-    udp->started = PJ_TRUE;
+     PJ_LOG(4, (udp->base.name, "Success restarting %s transport", 
+               (is_rtp)?"RTP":"RTCP"));
+     return PJ_SUCCESS;
+ on_error:
++    udp->started = PJ_FALSE;
+     if (*sock != PJ_INVALID_SOCKET) {
+         pj_sock_close(*sock);
+         *sock = PJ_INVALID_SOCKET;

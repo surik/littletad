@@ -1,0 +1,17 @@
+{
+  "format": 1,
+  "name": "Answering machine",
+  "start": "answer",
+  "blocks": {
+    "answer": {"type": "answer", "ring_s": 5, "next": "message"},
+    "message": {
+      "type": "record", "name": "Greeting, then a message",
+      "prompt": {"files": ["greeting.wav"]},
+      "mailbox": "main", "max_s": 120, "silence_s": 5,
+      "next": "thanks", "empty": "end", "full": "full"
+    },
+    "thanks": {"type": "message", "name": "Thank you", "files": ["thanks.wav"], "next": "end"},
+    "full": {"type": "message", "name": "Mailbox full", "files": ["mailbox_full.wav"], "next": "end"},
+    "end": {"type": "hangup"}
+  }
+}

@@ -1,0 +1,642 @@
+// SPDX-FileCopyrightText: 2026 Yury Gargay
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// Command control is the prototype control plane: media nodes connect to
+// it over WebSocket (docs/protocol.md), and it sends them their accounts
+// with the scenario of each (internal/config); the nodes run the calls and
+// report them. A status page lists the conference rooms with their
+// members, the nodes with their load, accounts (registration state) and
+// calls with the block each is in, and the recently ended calls;
+// /api/status has the same as JSON.
+//
+//	control -listen :8080 -accounts accounts.json -recordings DIR
+//
+// DIR is where the nodes record, each in DIR/<node id> (its
+// TAD_RECORDINGS_DIR); the page then lists the messages callers left.
+//
+// The page refreshes itself from /?part=1 and has buttons for the
+// conference controls, which POST to:
+//
+//	/api/call/mute?node=ID&call=ID&muted=true|false
+//	/api/call/hangup?node=ID&call=ID
+//	/api/room/end?node=ID&room=NAME   (hangs up every call in the room)
+//	/api/room/invite?node=ID&room=NAME   (form: account, to; calls to and
+//	                                   puts whoever answers into the room)
+//	/api/drain?node=ID                (no new calls; the node reports when
+//	                                   its last call has ended)
+//	/api/message/heard?node=ID&mailbox=NAME&id=ID
+//	/api/message/delete?node=ID&mailbox=NAME&id=ID
+//
+// GET /api/message/audio?node=ID&mailbox=NAME&id=ID is the message itself.
+//
+// POSTs from other sites are refused (Origin / Sec-Fetch-Site); anything
+// else about who may use the page is up to a proxy in front (Caddy).
+//
+// Nodes connect to ws://HOST:8080/v1/node. TAD_CONTROL_TOKENS ("node=token,…")
+// restricts which nodes are accepted; empty accepts any.
+package main
+
+import (
+	"context"
+	_ "embed"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"html/template"
+	"io"
+	"io/fs"
+	"log"
+	"log/slog"
+	"net/http"
+	"net/url"
+	"os"
+	"os/signal"
+	"sort"
+	"strconv"
+	"strings"
+	"syscall"
+	"time"
+
+	"littletad/tad-control/internal/config"
+	"littletad/tad-control/internal/node"
+	"littletad/tad-control/internal/proto"
+	"littletad/tad-control/internal/voicemail"
+)
+
+// version is set by the build (-ldflags "-X main.version=1.2.3"), from git.
+var version = "dev"
+
+func main() {
+	listen := flag.String("listen", ":8080", "address to listen on")
+	file := flag.String("accounts", "accounts.json", "accounts file, with their scenarios")
+	heartbeat := flag.Int("heartbeat", 10, "heartbeat interval for nodes, seconds")
+	incoming := flag.Int("incoming-timeout", 2000, "ms a node waits for a decision on a new call")
+	recordings := flag.String("recordings", "", "directory the nodes record into, each in a directory named by its id (voicemail)")
+	callsFile := flag.String("calls", "", "file to keep the ended calls in (default: none, they are gone after a restart)")
+	callsDays := flag.Int("calls-days", 90, "days a call stays in the -calls file; 0: for ever")
+	logFormat := flag.String("log-format", envOr("TAD_LOG_FORMAT", "text"), "log lines: text or json (default from TAD_LOG_FORMAT)")
+	showVersion := flag.Bool("version", false, "print the version and exit")
+	flag.Parse()
+	if *showVersion {
+		fmt.Println("tad-control", version)
+		return
+	}
+	if err := setupLog(*logFormat); err != nil {
+		fmt.Fprintln(os.Stderr, "control:", err)
+		os.Exit(2)
+	}
+
+	store, err := config.Open(*file)
+	if err != nil {
+		fatal("accounts", err)
+	}
+	cfg := store.File()
+	var messages *voicemail.Store
+	if *recordings != "" {
+		if messages, err = voicemail.Open(*recordings); err != nil {
+			fatal("recordings", err)
+		}
+	}
+
+	var calls *node.CallLog
+	if *callsFile != "" {
+		if *callsDays < 0 {
+			fatal("calls-days", errors.New("must not be negative"))
+		}
+		if calls, err = node.OpenCallLog(*callsFile, time.Duration(*callsDays)*24*time.Hour); err != nil {
+			fatal("calls", err)
+		}
+		// also when nobody calls for days
+		go func() {
+			for range time.Tick(24 * time.Hour) {
+				if err := calls.Trim(); err != nil {
+					slog.Error("call log: old calls stay", "err", err)
+				}
+			}
+		}()
+	}
+
+	reg := node.NewRegistry(node.Config{
+		Calls:      calls,
+		HeartbeatS: *heartbeat,
+		Tokens:     parseTokens(envOr("TAD_CONTROL_TOKENS", "")),
+		Nodes:      cfg.NodeIDs(),
+		ConfigureFor: func(id string) proto.Configure {
+			accounts, dialAllow, dtmf := store.File().For(id)
+			return proto.Configure{
+				Accounts:          accounts,
+				DTMFMethods:       dtmf,
+				DialAllow:         dialAllow,
+				IncomingTimeoutMS: *incoming,
+				Fallback:          &proto.Fallback{Action: "scenario"},
+			}
+		},
+	})
+
+	mux := http.NewServeMux()
+	mux.Handle("/v1/node", reg)
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/" {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-store")
+		name := "page"
+		if r.URL.Query().Get("part") != "" {
+			name = "content"
+		}
+		if err := statusPage.ExecuteTemplate(w, name, newStatus(reg, messages)); err != nil {
+			slog.Error("status page", "err", err)
+		}
+	})
+	mux.HandleFunc("/api/status", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		enc := json.NewEncoder(w)
+		enc.SetIndent("", "  ")
+		enc.Encode(newStatus(reg, messages))
+	})
+	mux.HandleFunc("/api/drain", action(reg, func(n *node.Node, r *http.Request) (string, error) {
+		if err := n.Drain(r.Context()); err != nil {
+			return "", err
+		}
+		return "draining", nil
+	}))
+	mux.HandleFunc("/api/call/mute", action(reg, func(n *node.Node, r *http.Request) (string, error) {
+		c, err := callOf(n, r)
+		if err != nil {
+			return "", err
+		}
+		muted, err := strconv.ParseBool(r.URL.Query().Get("muted"))
+		if err != nil {
+			return "", errBadRequest("muted: true or false")
+		}
+		if err := c.Mute(muted); err != nil {
+			return "", err
+		}
+		if muted {
+			return "muted", nil
+		}
+		return "unmuted", nil
+	}))
+	mux.HandleFunc("/api/call/hangup", action(reg, func(n *node.Node, r *http.Request) (string, error) {
+		c, err := callOf(n, r)
+		if err != nil {
+			return "", err
+		}
+		if err := c.Hangup(0); err != nil {
+			return "", err
+		}
+		return "hung up", nil
+	}))
+	mux.HandleFunc("/api/room/end", action(reg, func(n *node.Node, r *http.Request) (string, error) {
+		room := r.URL.Query().Get("room")
+		if room == "" {
+			return "", errBadRequest("room required")
+		}
+		done, err := n.EndRoom(room)
+		if err != nil {
+			return "", err
+		}
+		if done == 0 {
+			return "", errNotFound("no calls in room " + room)
+		}
+		return fmt.Sprintf("hung up %d call(s)", done), nil
+	}))
+	mux.HandleFunc("/api/room/invite", action(reg, invite))
+	mux.HandleFunc("/api/scenario", editor(reg,
+		func(r *http.Request) ([]byte, error, error) { return store.Scenario(r.URL.Query().Get("file")) },
+		func(r *http.Request, b []byte) (*config.Change, string, error) {
+			c, err := store.SetScenario(r.URL.Query().Get("file"), b)
+			return c, "", err
+		}))
+	mux.HandleFunc("/api/node/config", editor(reg,
+		func(r *http.Request) ([]byte, error, error) { return store.Node(r.URL.Query().Get("node")) },
+		func(r *http.Request, b []byte) (*config.Change, string, error) {
+			id := r.URL.Query().Get("node")
+			c, err := store.SetNode(id, b)
+			return c, id, err
+		}))
+	mux.HandleFunc("/api/message/audio", audio(messages))
+	mux.HandleFunc("/api/message/heard", message(messages.SetHeard, "heard"))
+	mux.HandleFunc("/api/message/delete", message(messages.Delete, "deleted"))
+	mux.HandleFunc("/favicon.svg", icon("image/svg+xml", []byte(markSVG)))
+	mux.HandleFunc("/favicon.ico", icon("image/png", markPNG)) // asked for by browsers that take no SVG
+	mux.HandleFunc("/apple-touch-icon.png", icon("image/png", markPNG))
+	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte("ok\n"))
+	})
+
+	srv := &http.Server{Addr: *listen, Handler: mux, ReadHeaderTimeout: 10 * time.Second}
+	go func() {
+		slog.Info("listening", "version", version, "addr", *listen, "nodes", len(cfg.Nodes))
+		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			fatal("listen", err)
+		}
+	}()
+
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, syscall.SIGINT, syscall.SIGTERM)
+	<-sig
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	srv.Shutdown(ctx)
+}
+
+// status is what the page shows and /api/status returns.
+type status struct {
+	node.Snapshot
+	Version     string // of the control plane
+	Voicemail   bool   // the control plane has the recordings
+	Messages    []voicemail.Message
+	NewMessages int
+}
+
+func newStatus(reg *node.Registry, store *voicemail.Store) status {
+	s := status{Snapshot: reg.Snapshot(), Version: version, Voicemail: store != nil, Messages: store.List()}
+	for _, m := range s.Messages {
+		if !m.Heard {
+			s.NewMessages++
+		}
+	}
+	return s
+}
+
+// audio serves the recording of a message; with ranges, which browsers
+// need to seek (and Safari to play at all).
+func audio(store *voicemail.Store) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			http.Error(w, "GET only", http.StatusMethodNotAllowed)
+			return
+		}
+		q := r.URL.Query()
+		f, err := store.Audio(q.Get("node"), q.Get("mailbox"), q.Get("id"))
+		if err != nil {
+			messageError(w, err)
+			return
+		}
+		defer f.Close()
+		w.Header().Set("Content-Type", "audio/wav")
+		w.Header().Set("Cache-Control", "no-store")
+		http.ServeContent(w, r, "", time.Time{}, f)
+	}
+}
+
+// message wraps a POST that does something to one message.
+func message(f func(node, mailbox, id string) error, done string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if !mayPost(w, r) {
+			return
+		}
+		q := r.URL.Query()
+		if err := f(q.Get("node"), q.Get("mailbox"), q.Get("id")); err != nil {
+			messageError(w, err)
+			return
+		}
+		slog.Info("message "+done, "node", q.Get("node"), "mailbox", q.Get("mailbox"), "message", q.Get("id"))
+		w.Write([]byte(done + "\n"))
+	}
+}
+
+func messageError(w http.ResponseWriter, err error) {
+	if errors.Is(err, fs.ErrNotExist) {
+		http.Error(w, "no such message", http.StatusNotFound)
+		return
+	}
+	slog.Error("message", "err", err)
+	http.Error(w, "the recordings are not accessible; see the log", http.StatusInternalServerError)
+}
+
+// mayPost refuses anything but a POST from our own page or a program.
+func mayPost(w http.ResponseWriter, r *http.Request) bool {
+	if r.Method != http.MethodPost {
+		http.Error(w, "POST only", http.StatusMethodNotAllowed)
+		return false
+	}
+	if !sameOrigin(r) {
+		http.Error(w, "cross-site request refused", http.StatusForbidden)
+		return false
+	}
+	return true
+}
+
+// httpError is an error with its HTTP status.
+type httpError struct {
+	code int
+	msg  string
+}
+
+func (e *httpError) Error() string { return e.msg }
+
+func errBadRequest(msg string) error { return &httpError{http.StatusBadRequest, msg} }
+func errNotFound(msg string) error   { return &httpError{http.StatusNotFound, msg} }
+
+// invite has the node call somebody into a room. The number comes in the
+// body, not in the URL, which ends up in logs.
+func invite(n *node.Node, r *http.Request) (string, error) {
+	room, account, to := r.URL.Query().Get("room"), r.PostFormValue("account"), r.PostFormValue("to")
+	if room == "" || account == "" || strings.TrimSpace(to) == "" {
+		return "", errBadRequest("room, account and to required")
+	}
+	err := n.Invite(r.Context(), room, account, to)
+	switch {
+	case errors.Is(err, node.ErrInvalid):
+		return "", errBadRequest(err.Error())
+	case errors.Is(err, node.ErrForbidden):
+		return "", &httpError{http.StatusForbidden, err.Error()}
+	case err != nil:
+		return "", err
+	}
+	return "calling", nil
+}
+
+// action wraps a POST handler that acts on one node (?node=ID): it checks
+// the method and the origin, finds the node and turns errors into
+// statuses (a refusal from the node is 502).
+func action(reg *node.Registry, f func(*node.Node, *http.Request) (string, error)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if !mayPost(w, r) {
+			return
+		}
+		n := reg.Node(r.URL.Query().Get("node"))
+		if n == nil {
+			http.Error(w, "no such node", http.StatusNotFound)
+			return
+		}
+		msg, err := f(n, r)
+		if err != nil {
+			code := http.StatusBadGateway
+			var he *httpError
+			if errors.As(err, &he) {
+				code = he.code
+			}
+			http.Error(w, err.Error(), code)
+			return
+		}
+		slog.Info("api", "path", r.URL.Path, "node", n.ID, "query", r.URL.RawQuery, "result", msg)
+		w.Write([]byte(msg + "\n"))
+	}
+}
+
+// maxEdit bounds a file sent to an editor endpoint.
+const maxEdit = 1 << 20
+
+// editor serves a file the page can edit: GET returns it (with
+// X-Read-Only saying why it cannot be saved here), POST checks and saves
+// it, then sends node.configure again to the nodes (set says which one,
+// "" for all). If a node refuses the new configuration, the old file is
+// put back and sent again, and the answer is the refusal.
+func editor(reg *node.Registry, get func(*http.Request) ([]byte, error, error),
+	set func(*http.Request, []byte) (*config.Change, string, error)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodGet:
+			b, ro, err := get(r)
+			if errors.Is(err, os.ErrNotExist) {
+				http.Error(w, "no such file", http.StatusNotFound)
+				return
+			}
+			if err != nil {
+				http.Error(w, err.Error(), http.StatusInternalServerError)
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			w.Header().Set("Cache-Control", "no-store")
+			if ro != nil {
+				w.Header().Set("X-Read-Only", ro.Error())
+			}
+			w.Write(b)
+		case http.MethodPost:
+			if !sameOrigin(r) {
+				http.Error(w, "cross-site request refused", http.StatusForbidden)
+				return
+			}
+			b, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxEdit))
+			if err != nil {
+				http.Error(w, err.Error(), http.StatusRequestEntityTooLarge)
+				return
+			}
+			c, id, err := set(r, b)
+			switch {
+			case errors.Is(err, os.ErrNotExist):
+				http.Error(w, "no such file", http.StatusNotFound)
+				return
+			case errors.Is(err, config.ErrReadOnly):
+				http.Error(w, err.Error(), http.StatusConflict)
+				return
+			case err != nil:
+				http.Error(w, err.Error(), http.StatusBadRequest)
+				return
+			}
+			ok, refused := reg.Reconfigure(r.Context(), id)
+			if len(refused) > 0 {
+				var msg []string
+				for n, e := range refused {
+					msg = append(msg, "node "+n+": "+e.Error())
+				}
+				sort.Strings(msg)
+				if err := c.Undo(); err != nil {
+					msg = append(msg, "and the old file could not be put back: "+err.Error())
+				} else {
+					reg.Reconfigure(context.Background(), id)
+					msg = append(msg, "nothing was changed")
+				}
+				http.Error(w, "refused: "+strings.Join(msg, "; "), http.StatusBadGateway)
+				return
+			}
+			slog.Info("api", "path", r.URL.Path, "query", r.URL.RawQuery, "result", "saved", "nodes", ok)
+			if len(ok) == 0 {
+				w.Write([]byte("saved; no node connected to take it\n"))
+				return
+			}
+			fmt.Fprintf(w, "saved; sent to %s\n", strings.Join(ok, ", "))
+		default:
+			http.Error(w, "GET or POST", http.StatusMethodNotAllowed)
+		}
+	}
+}
+
+// callOf finds ?call=ID on the node.
+func callOf(n *node.Node, r *http.Request) (*node.Call, error) {
+	id := r.URL.Query().Get("call")
+	if id == "" {
+		return nil, errBadRequest("call required")
+	}
+	c := n.Call(id)
+	if c == nil {
+		return nil, errNotFound("no such call")
+	}
+	return c, nil
+}
+
+// sameOrigin refuses requests a browser sends from another site: such a
+// page could otherwise press our buttons with the user's (proxy) login.
+// Clients that are not browsers (curl) send neither header and pass.
+func sameOrigin(r *http.Request) bool {
+	if site := r.Header.Get("Sec-Fetch-Site"); site != "" && site != "same-origin" && site != "none" {
+		return false
+	}
+	if o := r.Header.Get("Origin"); o != "" {
+		u, err := url.Parse(o)
+		if err != nil || u.Host != r.Host {
+			return false
+		}
+	}
+	return true
+}
+
+// setupLog picks the format of the log lines: text, the log package's
+// lines with key=value pairs, or json, one object per line in UTC with
+// app "control" (the node writes the same keys: time, level, msg, app).
+func setupLog(format string) error {
+	switch format {
+	case "text":
+		log.SetFlags(log.LstdFlags | log.Lmicroseconds)
+	case "json":
+		h := slog.NewJSONHandler(os.Stderr, &slog.HandlerOptions{
+			ReplaceAttr: func(groups []string, a slog.Attr) slog.Attr {
+				if a.Key == slog.TimeKey && len(groups) == 0 {
+					a.Value = slog.StringValue(a.Value.Time().UTC().Format("2006-01-02T15:04:05.000Z"))
+				}
+				return a
+			},
+		})
+		slog.SetDefault(slog.New(h).With("app", "control"))
+	default:
+		return fmt.Errorf("log format %q: text or json", format)
+	}
+	return nil
+}
+
+func fatal(what string, err error) {
+	slog.Error(what, "err", err)
+	os.Exit(1)
+}
+
+func envOr(name, def string) string {
+	if v := os.Getenv(name); v != "" {
+		return v
+	}
+	return def
+}
+
+func parseTokens(s string) map[string]string {
+	m := map[string]string{}
+	for _, kv := range strings.Split(s, ",") {
+		if k, v, ok := strings.Cut(strings.TrimSpace(kv), "="); ok && k != "" {
+			m[k] = v
+		}
+	}
+	return m
+}
+
+// short is the tail of a call id: UUIDv7 ids share their first digits.
+func short(id string) string {
+	if len(id) > 8 {
+		return id[len(id)-8:]
+	}
+	return id
+}
+
+// since formats the time since t, "" for a zero t.
+func since(t time.Time) string {
+	if t.IsZero() {
+		return ""
+	}
+	return dur(time.Since(t))
+}
+
+func dur(d time.Duration) string {
+	d = d.Round(time.Second)
+	if d < time.Hour {
+		return fmt.Sprintf("%d:%02d", int(d.Minutes()), int(d.Seconds())%60)
+	}
+	return fmt.Sprintf("%d:%02d:%02d", int(d.Hours()), int(d.Minutes())%60, int(d.Seconds())%60)
+}
+
+// percent formats a CPU share (1.0 = one core) for the page.
+func percent(v *float64) string {
+	if v == nil {
+		return ""
+	}
+	return fmt.Sprintf("%.0f%%", *v*100)
+}
+
+//go:embed status.html
+var statusHTML string
+
+// The project's mark: docs/brand/mark.svg, and the same as a PNG on cream.
+//
+//go:embed favicon.svg
+var markSVG string
+
+//go:embed favicon.png
+var markPNG []byte
+
+// icon serves an embedded picture.
+func icon(contentType string, data []byte) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", contentType)
+		w.Header().Set("Cache-Control", "max-age=86400")
+		w.Write(data)
+	}
+}
+
+// statusPage is the page and its refreshed part (status.html).
+var statusPage = template.Must(template.New("status").Funcs(template.FuncMap{
+	"since":   since,
+	"dur":     dur,
+	"short":   short,
+	"percent": percent,
+	"moment":  func(t time.Time) string { return t.Format("2 Jan 15:04") },
+	"q":       url.QueryEscape,
+	"reason":  reason,
+	"join":    strings.Join,
+	"mark":    func() template.HTML { return template.HTML(markSVG[strings.Index(markSVG, "<svg"):]) },
+	"fill":    fill,
+	"json": func(v any) (string, error) {
+		b, err := json.Marshal(v)
+		return string(b), err
+	},
+}).Parse(statusHTML))
+
+// reason says why a call ended (call.ended), in words; outgoing: a call
+// the node made (room.invite).
+func reason(r string, outgoing bool) string {
+	switch {
+	case r == "no_answer":
+		return "no answer"
+	case r == "failed":
+		return "not reached"
+	case outgoing && r == "remote_hangup":
+		return "they hung up"
+	case outgoing && r == "canceled":
+		return "call taken back"
+	}
+	switch r {
+	case "remote_hangup":
+		return "caller hung up"
+	case "local_hangup":
+		return "hung up here"
+	case "canceled":
+		return "caller gave up before the answer"
+	case "rejected":
+		return "not answered"
+	case "transferred":
+		return "transferred"
+	}
+	return r
+}
+
+// fill is n of max in percent, for a bar.
+func fill(n, max int) int {
+	if max <= 0 {
+		return 0
+	}
+	if n >= max {
+		return 100
+	}
+	return n * 100 / max
+}

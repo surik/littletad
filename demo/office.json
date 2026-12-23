@@ -1,0 +1,42 @@
+{
+  "format": 1,
+  "name": "Office with opening hours",
+  "start": "hours",
+  "blocks": {
+    "hours": {
+      "type": "hours", "name": "Opening hours", "timezone": "Europe/Berlin",
+      "week": {
+        "mon": ["09:00-17:00"], "tue": ["09:00-17:00"], "wed": ["09:00-17:00"],
+        "thu": ["09:00-17:00"], "fri": ["09:00-17:00"]
+      },
+      "holidays": [
+        "01-01", "05-01", "10-03", "12-25", "12-26",
+        "2027-03-26", "2027-03-29", "2027-05-06", "2027-05-17"
+      ],
+      "open": "welcome", "closed": "after_hours", "holiday": "holiday"
+    },
+    "welcome": {"type": "message", "name": "Welcome", "files": ["welcome.wav"], "next": "operator"},
+    "operator": {
+      "type": "dial", "name": "Operator",
+      "uri": "sip:operator@127.0.0.1:5070", "timeout_s": 20, "failed": "nobody"
+    },
+    "nobody": {
+      "type": "record", "name": "Nobody answers, a message",
+      "prompt": {"files": ["greeting.wav"]},
+      "mailbox": "main", "next": "thanks", "empty": "end", "full": "full"
+    },
+    "after_hours": {
+      "type": "record", "name": "Closed, a message",
+      "prompt": {"files": ["after_hours.wav"]},
+      "mailbox": "main", "next": "thanks", "empty": "end", "full": "full"
+    },
+    "holiday": {
+      "type": "record", "name": "Holiday, a message",
+      "prompt": {"files": ["holiday.wav"]},
+      "mailbox": "main", "next": "thanks", "empty": "end", "full": "full"
+    },
+    "thanks": {"type": "message", "name": "Thank you", "files": ["thanks.wav"], "next": "end"},
+    "full": {"type": "message", "name": "Mailbox full", "files": ["mailbox_full.wav"], "next": "end"},
+    "end": {"type": "hangup"}
+  }
+}

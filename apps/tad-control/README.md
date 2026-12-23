@@ -1,0 +1,98 @@
+# tad-control (prototype)
+
+The LittleTAD control plane. Sends nodes their SIP accounts with the scenario of each
+([docs/protocol.md](../../docs/protocol.md)), follows their calls, and can
+drive calls step by step. Go, one binary.
+
+```bash
+go run ./cmd/tad-control -accounts ../../demo/accounts.json   # node id demo; ws://…:8080/v1/node, status page on /
+go test ./...
+docker build -t tad-control .
+```
+
+Its accounts file lists the accounts of each node, by node id (`nodes`; a node
+that is not listed gets none), each with a scenario inline or as a file name
+([demo/accounts.json](../../demo/accounts.json)).
+The status page updates itself every two seconds. On top it lists what is
+wrong (a failed registration, a node that is not connected or is
+draining). Then comes what happens: rooms and live calls of all nodes, with
+the block each call is in, the messages callers left, and recently ended
+calls. Below is what is set up: each SIP account with a registrar has a card
+with its registration and the numbers, prefixes and catch-all it answers,
+each with its scenario (by file name) and the start of it in words; accounts
+without a registrar are folded away. The nodes are last. Its buttons mute and unmute a participant, remove one from a
+room, end a room (every call in it is hung up), call somebody into a room,
+hang up any call and drain a node. The same over HTTP:
+
+```sh
+curl -X POST 'localhost:8080/api/call/mute?node=ID&call=CALL&muted=true'
+curl -X POST 'localhost:8080/api/call/hangup?node=ID&call=CALL'
+curl -X POST 'localhost:8080/api/room/end?node=ID&room=NAME'
+curl -X POST 'localhost:8080/api/room/invite?node=ID&room=NAME' -d account=ACCOUNT --data-urlencode 'to=+49 30 1234567'
+curl -X POST 'localhost:8080/api/drain?node=ID'
+```
+
+"Call in…" on a room calls a phone number (or a SIP address) through one of
+the registered accounts of the room's node; whoever answers is in the room,
+voicemail too. A number goes to the account's registrar as it was typed,
+without its spacing. The node calls only what its `dial_allow` lets through,
+and that is nothing by default: these are POSIX regular expressions for the
+SIP URI, set in the accounts file for all nodes or in one node's Config.
+Keep them narrow, since every call costs money. German landline and mobile
+numbers, without 0900, 0180 and the like:
+
+```json
+"dial_allow": ["^sip:(\\+49|0049|0)(1[5-7]|[2-6]|7[1-9]|8[1-9]|9[1-9])[0-9]{5,12}@"]
+```
+
+With `-recordings DIR` the page also lists the messages callers left
+(a scenario's `record` block, [docs/scenario.md](../../docs/scenario.md)):
+who called and when, new ones marked; Play marks a message as heard, Delete
+removes it for good. `DIR` is a directory the nodes write to as well, each
+in `DIR/<node id>` (its `TAD_RECORDINGS_DIR`), under a user id that lets both
+write; the compose stack does this with a volume. Messages of a node on
+another machine are not fetched yet.
+
+```sh
+curl 'localhost:8080/api/status'          # "Messages", the newest first
+curl -o message.wav 'localhost:8080/api/message/audio?node=ID&mailbox=main&id=MESSAGE'
+curl -X POST 'localhost:8080/api/message/heard?node=ID&mailbox=main&id=MESSAGE'
+curl -X POST 'localhost:8080/api/message/delete?node=ID&mailbox=main&id=MESSAGE'
+```
+
+The last 20 ended calls are on the page. With `-calls FILE` they are still
+there after a restart: every call that ends is a line of JSON in `FILE` (who
+called which number, when, how long, why it ended). The file has callers'
+numbers, so calls older than 90 days are taken out (`-calls-days N`; 0
+keeps them all), and only its owner can read it. Its directory must be
+writable. A call that ends while the control plane is away is added when the
+node connects again; only one that ends just as the network dies, before the
+node notices (up to half a minute), is lost.
+
+A scenario's name on the page opens the scenario file as JSON, and a
+node's Config button its part of the accounts file. Save checks the JSON
+(a scenario: a start block, blocks with a type, every `next` naming a
+block; a node: as the accounts file is checked on start), writes the file
+(a new file renamed over the old one) and sends `node.configure` again.
+If a node refuses it, the old file is put back and sent again. Only files
+the accounts file names can be read or written; passwords show as
+`********`, and `********` saved back keeps the password. A file that
+cannot be written opens for viewing only.
+
+```sh
+curl 'localhost:8080/api/scenario?file=/data/menu.json'
+curl -X POST --data-binary @menu.json 'localhost:8080/api/scenario?file=/data/menu.json'
+curl 'localhost:8080/api/node/config?node=ID'
+curl -X POST --data-binary @node.json 'localhost:8080/api/node/config?node=ID'
+```
+
+The page has no login of its own: keep port 8080 private and put a proxy
+with a password in front (the compose stack in deploy/all-in-one has Caddy for that).
+
+Logs: `-log-format text` (default) or `json`, or `TAD_LOG_FORMAT`. JSON is
+one object per line with `time` (UTC), `level`, `msg`, `app` (`control`)
+and fields such as `node`, `call`, `account`:
+
+```json
+{"time":"2026-12-20T15:58:39.970Z","level":"INFO","msg":"call ended","node":"local","call":"01a2942c-…","account":"easybell","reason":"remote_hangup","code":0,"driver":"node","app":"control"}
+```

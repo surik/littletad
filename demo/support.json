@@ -1,0 +1,7 @@
+{
+  "format": 1,
+  "start": "hold",
+  "blocks": {
+    "hold": {"type": "message", "name": "Hold music", "files": ["menu.wav"], "loop": true}
+  }
+}

@@ -1,0 +1,13 @@
+<!-- SPDX-FileCopyrightText: 2026 Yury Gargay -->
+<!-- SPDX-License-Identifier: CC-BY-NC-ND-4.0 -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="LittleTAD">
+  <title>LittleTAD</title>
+  <!-- the body of a little answering machine, two tape reels, one message light -->
+  <rect x="3" y="12" width="58" height="40" rx="9" fill="#F4EBD9" stroke="#2B2622" stroke-width="4"/>
+  <circle cx="22" cy="30" r="9" fill="#2B2622"/>
+  <circle cx="42" cy="30" r="9" fill="#2B2622"/>
+  <circle cx="22" cy="30" r="3.2" fill="#F4EBD9"/>
+  <circle cx="42" cy="30" r="3.2" fill="#F4EBD9"/>
+  <rect x="14" y="44" width="36" height="4" rx="2" fill="#2B2622"/>
+  <circle cx="52" cy="20" r="3" fill="#E4572E"/>
+</svg>

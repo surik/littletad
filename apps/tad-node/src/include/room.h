@@ -1,0 +1,104 @@
+/* SPDX-FileCopyrightText: 2026 Yury Gargay */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+#ifndef TAD_ROOM_H
+#define TAD_ROOM_H
+
+/*
+ * Rooms: conferences of calls on this node.
+ *
+ * A room is created by the first join with its id and destroyed when its
+ * last member leaves (or it is closed). Members are sessions (their A
+ * leg). Who hears whom is worked out from the members' roles:
+ *
+ *   - a speaker that is not muted is heard by every other member, by the
+ *     other members' own recorders and by the room's recorder;
+ *   - a listener, or a muted speaker, hears the room but is not heard;
+ *   - nobody hears themselves;
+ *   - an announcement (room_play) is heard by everyone and recorded.
+ *
+ * A member may join before its call has media; it is wired in when the
+ * media comes up (room_member_media). Everything runs on pjsua's thread.
+ */
+
+#include <pjsua-lib/pjsua.h>
+
+#include "session.h"
+
+/* tad_role_t, tad_member_t: session.h */
+
+typedef enum { TAD_LEFT_HANGUP, TAD_LEFT_LEFT, TAD_LEFT_CLOSED } tad_left_t;
+
+struct tad_room {
+    PJ_DECL_LIST_MEMBER(struct tad_room);
+    pj_pool_t          *pool;
+    char                id[64];
+    unsigned            serial;
+    pj_int64_t          created_ms;
+    unsigned            max;            /* member limit */
+    unsigned            count;
+    tad_member_t         members;        /* list head */
+
+    /* announcement */
+    pjsua_player_id     player;
+    pjsua_conf_port_id  player_port;
+    char                play_tag[64];
+    unsigned            play_gen;
+
+    /* recording of the mix */
+    pjsua_recorder_id   recorder;
+    pj_str_t            rec_path;       /* .part.wav while recording */
+    char                rec_id[64];
+
+    pj_hash_entry_buf   hentry;
+};
+
+/* What rooms report besides call events (TAD_EV_JOINED, TAD_EV_LEFT). */
+typedef struct {
+    void (*play_done)(const tad_room_t *room, const char *tag);
+    void (*closed)(const tad_room_t *room);
+} tad_room_observer_t;
+
+int  room_module_init(void);
+void room_set_observer(const tad_room_observer_t *o);
+
+tad_room_t *room_find(const char *id);
+unsigned   room_count(void);
+void       room_foreach(void (*fn)(tad_room_t *r, void *arg), void *arg);
+
+/* Would a join to id be refused for being full? */
+pj_bool_t room_full(const char *id);
+
+/* Put s into room id (created if need be, with limit max; 0 = the
+ * configured max_room_members). A session in another room leaves it first.
+ * 0, or -1 if the room is full. Reports TAD_EV_JOINED to the session's
+ * controller. */
+int  room_join(tad_session_t *s, const char *id, tad_role_t role,
+               pj_bool_t muted, unsigned max);
+
+/* Take s out of its room; reports TAD_EV_LEFT. No-op if not in one. */
+void room_leave(tad_session_t *s, tad_left_t why);
+
+/* Mute or unmute s in its room; -1 if not in one. */
+int  room_mute(tad_session_t *s, pj_bool_t muted);
+
+/* The session's media came up or changed: wire it in again. */
+void room_member_media(tad_session_t *s);
+
+/* Members of s's room other than s that have media, up to max; for
+ * forwarding digits. */
+unsigned room_peers(tad_session_t *s, pjsua_call_id *calls, unsigned max);
+
+/* Play files (paths) into the room, replacing an announcement in
+ * progress; play_done reports the end with tag. */
+int  room_play(tad_room_t *r, const char *const files[], unsigned count,
+               const char *tag);
+
+/* End the room: hang the members up, or take them out. */
+void room_close(tad_room_t *r, pj_bool_t hangup);
+
+/* Record the mix to <recordings dir>/<name>.wav under recording id rec_id.
+ * -1 if it is already recording or the file cannot be made. */
+int  room_record_start(tad_room_t *r, const char *rec_id, const char *name);
+void room_record_stop(tad_room_t *r);
+
+#endif /* TAD_ROOM_H */

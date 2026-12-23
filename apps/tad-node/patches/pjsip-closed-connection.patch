@@ -1,0 +1,29 @@
+pjsip: a dialog tied to a TCP connection survives the connection
+
+The node ties a call that came over TCP to the caller's connection (node.c,
+follow_the_caller()). When that connection is closed, pjsip would refuse to
+send anything more; now it connects to the caller's Contact, as it does
+when no transport was chosen.
+
+Applies to pjproject 2.18 (CMakeLists.txt puts the patched file in the build).
+
+--- a/pjsip/src/pjsip/sip_transport.c
++++ b/pjsip/src/pjsip/sip_transport.c
+@@ -2582,10 +2582,15 @@
+     TRACE_((THIS_FILE, "Acquiring transport got the lock"));
+ 
+     /* If transport is specified, then just use it if it is suitable
+-     * for the destination.
++     * for the destination. A connection that is closed, or of another type
++     * than the destination, is not: go on as if none was specified.
+      */
+     if (sel && sel->type == PJSIP_TPSELECTOR_TRANSPORT &&
+-        sel->u.transport) 
++        sel->u.transport &&
++        ((sel->u.transport->flag & PJSIP_TRANSPORT_DATAGRAM) ||
++         (sel->u.transport->key.type == type &&
++          !sel->u.transport->is_shutdown &&
++          !sel->u.transport->is_destroying)))
+     {
+         pjsip_transport *seltp = sel->u.transport;
+ 

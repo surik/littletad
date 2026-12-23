@@ -1,0 +1,39 @@
+{
+  "format": 1,
+  "start": "pin",
+  "blocks": {
+    "pin": {
+      "type": "input",
+      "name": "PIN entry",
+      "prompt": {
+        "files": [
+          "enter_pin.wav"
+        ],
+        "loop": true
+      },
+      "digits": 4,
+      "save_as": "pin",
+      "next": "room",
+      "invalid": {
+        "files": [
+          "pin_wrong.wav"
+        ]
+      },
+      "silence": {
+        "s": 30,
+        "next": "end"
+      }
+    },
+    "room": {
+      "type": "room",
+      "name": "Room",
+      "room": "room-${pin}",
+      "announce": [
+        "joined.wav"
+      ]
+    },
+    "end": {
+      "type": "hangup"
+    }
+  }
+}

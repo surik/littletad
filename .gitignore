@@ -1,0 +1,15 @@
+.DS_Store
+build*/
+/.cache/
+tags
+compile_commands.json
+*.wav
+!apps/tad-node/examples/**/*.wav
+/demo/recordings/
+
+# local accounts with passwords (deploy/all-in-one/README.md)
+/deploy/all-in-one/local/
+/demo/sounds/
+
+# editor settings
+/.vscode/

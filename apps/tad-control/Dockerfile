@@ -1,0 +1,24 @@
+# syntax=docker/dockerfile:1
+# SPDX-FileCopyrightText: 2026 Yury Gargay
+# SPDX-License-Identifier: GPL-3.0-or-later
+#   docker build -t tad-control apps/tad-control
+FROM golang:1.27-bookworm AS build
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+COPY . .
+RUN CGO_ENABLED=0 go test ./...
+ARG VERSION=dev
+RUN CGO_ENABLED=0 go build -ldflags "-X main.version=$VERSION" -o /out/tad-control ./cmd/tad-control
+# the licences of the code linked into the binary go with it
+RUN mkdir -p /out/licenses && cp /usr/local/go/LICENSE /out/licenses/go \
+ && cp "$(go list -m -f '{{.Dir}}' github.com/gorilla/websocket)/LICENSE" /out/licenses/gorilla-websocket
+
+FROM debian:trixie-slim
+RUN useradd --system tad-control
+COPY --from=build /out/tad-control /usr/local/bin/tad-control
+COPY --from=build /out/licenses/ /usr/share/doc/tad-control/
+USER tad-control
+EXPOSE 8080
+ENTRYPOINT ["tad-control"]
+CMD ["-listen", ":8080", "-accounts", "/etc/tad-control/accounts.json"]

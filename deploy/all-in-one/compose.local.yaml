@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Yury Gargay
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Your own accounts: local/accounts.json (ignored by git, see
+# accounts.example.json) in place of the demo's. The folder is writable:
+# the status page saves the scenarios and node parts edited there. Use it with compose.yaml:
+#   docker compose -f compose.yaml -f compose.local.yaml up
+# run-local.sh does. The messages callers leave are in local/recordings,
+# the ended calls in local/calls.jsonl,
+# your own sound files go into local/sounds; make both folders first
+# (run-local.sh does), or Docker makes them as root. TAD_UID: the user everything runs as. On Linux it must
+# be the owner of local/ (run-local.sh sets it), which nobody else can read.
+services:
+  control:
+    user: "${TAD_UID:-10001}"
+    volumes:
+      - ./local:/data
+      - ./local/recordings:/var/lib/littletad/recordings
+    command: ["-listen", ":8080", "-accounts", "/data/accounts.json", "-calls", "/data/calls.jsonl", "-recordings", "/var/lib/littletad/recordings"]
+  speedport:
+    user: "${TAD_UID:-10001}"
+    volumes:
+      - ./local/recordings:/var/lib/littletad/recordings
+      - ./local/sounds:/var/lib/littletad/sounds:ro

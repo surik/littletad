@@ -1,0 +1,9 @@
+# Context of deploy/all-in-one/*.Dockerfile (the repository root): only what
+# it copies. The node and the control plane have their own contexts.
+*
+!LICENSE
+!apps/tad-control
+!deploy/all-in-one
+deploy/all-in-one/local
+!demo/*.json
+!demo/make-sounds.sh

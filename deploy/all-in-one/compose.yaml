@@ -1,0 +1,72 @@
+# SPDX-FileCopyrightText: 2026 Yury Gargay
+# SPDX-License-Identifier: GPL-3.0-or-later
+# The stack: the control plane, a web server in front of its page, and a
+# media node. Each runs in its own container; the node starts with only its
+# basic configuration (node.json: no accounts) and connects to the control
+# plane, which sends it its accounts and scenarios once it has registered (docs/protocol.md, node.configure). README.md here.
+#
+#   deploy/all-in-one/build.sh      # or published images: README.md
+#   PUBLIC_ADDR=192.168.1.20 docker compose -f deploy/all-in-one/compose.yaml up
+#
+# PUBLIC_ADDR: the address SIP phones and providers reach this machine at
+# (the nodes put it into SIP and SDP; behind Docker's port mapping their own
+# address is not reachable).
+x-node: &node
+  image: ${TAD_NODE_IMAGE:-tad-node:demo}
+  restart: unless-stopped
+  depends_on: [control]
+  volumes:
+    - recordings:/var/lib/littletad/recordings
+  environment: &node-env
+    TAD_CONTROL_URL: ws://control:8080/v1/node
+    TAD_LOG_FORMAT: ${TAD_LOG_FORMAT:-json}
+    TAD_PUBLIC_ADDR: ${PUBLIC_ADDR:-}
+    # a call takes two RTP ports
+    TAD_MAX_CALLS: "25"
+
+services:
+  control:
+    image: ${TAD_CONTROL_IMAGE:-tad-control:demo}
+    restart: unless-stopped
+    volumes:
+      - recordings:/var/lib/littletad/recordings
+    environment:
+      TAD_LOG_FORMAT: ${TAD_LOG_FORMAT:-json}
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on: [control]
+    entrypoint: ["/bin/sh", "/caddy.sh"]
+    command: []
+    environment:
+      TAD_LOG_FORMAT: ${TAD_LOG_FORMAT:-json}
+      WEB_DOMAIN: ${WEB_DOMAIN:-}
+      WEB_EMAIL: ${WEB_EMAIL:-}
+      WEB_USER: ${WEB_USER:-admin}
+      WEB_PASSWORD: ${WEB_PASSWORD:-}
+      WEB_PASSWORD_HASH: ${WEB_PASSWORD_HASH:-}
+    volumes:
+      - ./caddy.sh:/caddy.sh:ro
+      - caddy-data:/data
+    ports:
+      - "${WEB_PORT:-8080}:8080"
+
+  # the number of the router
+  speedport:
+    <<: *node
+    environment:
+      <<: *node-env
+      TAD_NODE_ID: speedport
+      TAD_RECORDINGS_DIR: /var/lib/littletad/recordings/speedport
+      TAD_SIP_PORT: "5060"
+      TAD_RTP_PORTS: 4000-4049
+    ports:
+      - "5060:5060/udp"
+      - "5060:5060/tcp"
+      - "4000-4049:4000-4049/udp"
+
+volumes:
+  caddy-data:
+  # the messages callers left; a directory for each node
+  recordings:

@@ -1,0 +1,198 @@
+{
+  "format": 1,
+  "start": "answer",
+  "blocks": {
+    "answer": {
+      "type": "answer",
+      "name": "Incoming call",
+      "ring_s": 1,
+      "next": "main"
+    },
+    "main": {
+      "type": "menu",
+      "name": "Main menu",
+      "prompt": {
+        "files": [
+          "menu.wav"
+        ],
+        "loop": true
+      },
+      "options": [
+        {
+          "keys": "1",
+          "next": "operator"
+        },
+        {
+          "keys": "2",
+          "next": "pin"
+        },
+        {
+          "keys": "3",
+          "next": "hours"
+        },
+        {
+          "keys": "4",
+          "next": "message"
+        },
+        {
+          "keys": "5",
+          "next": "after_hours"
+        },
+        {
+          "keys": "0",
+          "next": "bye"
+        }
+      ],
+      "invalid": {
+        "files": [
+          "wrong.wav"
+        ]
+      },
+      "silence": {
+        "s": 60,
+        "next": "bye"
+      },
+      "attempts": 5,
+      "exhausted": "bye"
+    },
+    "operator": {
+      "type": "dial",
+      "name": "Operator",
+      "uri": "sip:operator@127.0.0.1:5070",
+      "timeout_s": 20,
+      "failed": "message"
+    },
+    "hours": {
+      "type": "hours",
+      "name": "Opening hours",
+      "timezone": "Europe/Berlin",
+      "week": {
+        "mon": [
+          "09:00-17:00"
+        ],
+        "tue": [
+          "09:00-17:00"
+        ],
+        "wed": [
+          "09:00-17:00"
+        ],
+        "thu": [
+          "09:00-17:00"
+        ],
+        "fri": [
+          "09:00-17:00"
+        ]
+      },
+      "holidays": [
+        "01-01",
+        "05-01",
+        "10-03",
+        "12-25",
+        "12-26"
+      ],
+      "open": "open",
+      "closed": "closed"
+    },
+    "open": {
+      "type": "message",
+      "name": "We are open",
+      "files": [
+        "open.wav"
+      ],
+      "next": "main"
+    },
+    "closed": {
+      "type": "message",
+      "name": "We are closed",
+      "files": [
+        "closed.wav"
+      ],
+      "next": "main"
+    },
+    "pin": {
+      "type": "input",
+      "name": "PIN entry",
+      "prompt": {
+        "files": [
+          "enter_pin.wav"
+        ],
+        "loop": true
+      },
+      "digits": 4,
+      "save_as": "pin",
+      "next": "room",
+      "invalid": {
+        "files": [
+          "pin_wrong.wav"
+        ]
+      },
+      "attempts": 3,
+      "exhausted": "bye",
+      "silence": {
+        "s": 30,
+        "next": "bye"
+      }
+    },
+    "room": {
+      "type": "room",
+      "name": "Room",
+      "room": "room-${pin}",
+      "announce": [
+        "joined.wav"
+      ]
+    },
+    "message": {
+      "type": "record",
+      "name": "Leave a message",
+      "prompt": {
+        "files": [
+          "greeting.wav"
+        ]
+      },
+      "mailbox": "main",
+      "next": "thanks",
+      "empty": "main",
+      "full": "full"
+    },
+    "after_hours": {
+      "type": "record",
+      "name": "How a closed line sounds",
+      "prompt": {
+        "files": [
+          "after_hours.wav"
+        ]
+      },
+      "mailbox": "main",
+      "next": "thanks",
+      "empty": "main",
+      "full": "full"
+    },
+    "thanks": {
+      "type": "message",
+      "name": "Thank you",
+      "files": [
+        "thanks.wav"
+      ],
+      "next": "end"
+    },
+    "full": {
+      "type": "message",
+      "name": "Mailbox full",
+      "files": [
+        "mailbox_full.wav"
+      ],
+      "next": "end"
+    },
+    "bye": {
+      "type": "message",
+      "name": "Goodbye",
+      "files": [
+        "bye.wav"
+      ],
+      "next": "end"
+    },
+    "end": {
+      "type": "hangup"
+    }
+  }
+}

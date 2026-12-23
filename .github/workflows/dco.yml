@@ -1,0 +1,25 @@
+# SPDX-FileCopyrightText: 2026 Yury Gargay
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Every commit of a pull request is signed off (CONTRIBUTING.md). Apart from
+# ci.yml, because it also applies to changes of documentation alone.
+name: DCO
+
+on: pull_request
+
+permissions:
+  contents: read
+
+jobs:
+  dco:
+    name: Signed-off-by
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha }}
+      - run: git show "$BASE:tests/dco.sh" > "$RUNNER_TEMP/dco.sh" && bash "$RUNNER_TEMP/dco.sh" "$BASE..HEAD"
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}

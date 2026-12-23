@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<!-- Mockup only: sample data, no product logic. The script only opens the
+     scenario dialog. See docs/mockups/README.md.
+     Buttons marked "new" need an endpoint the control plane does not have yet. -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Control plane — status page mockup</title>
+<style>
+:root{color-scheme:light dark;--bg:#fff;--card:#f6f6f4;--line:#e3e2de;--t:#1f1f1e;--t2:#6b6a66;--t3:#9a9994;
+  --ok:#2f7d32;--okbg:#e7f4e8;--warn:#8a5a00;--warnbg:#fdf2dc;--dan:#b3261e;--danbg:#fcebeb;--acc:#1f63c9;--accbg:#e6f0fb}
+@media (prefers-color-scheme:dark){:root{--bg:#161616;--card:#1f1f1f;--line:#333;--t:#eee;--t2:#a3a3a3;--t3:#777;
+  --ok:#8fd19a;--okbg:rgba(80,170,90,.18);--warn:#f0c674;--warnbg:rgba(220,160,40,.18);--dan:#f09595;--danbg:rgba(226,75,74,.18);--acc:#8ab8f0;--accbg:rgba(55,138,221,.18)}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--t);font:14px/1.45 system-ui,sans-serif}
+main{max-width:76rem;margin:0 auto;padding:1.25rem 1.5rem 3rem}
+a{color:var(--acc);text-decoration:none}
+.mono{font-family:ui-monospace,Menlo,monospace;font-size:12.5px}
+.muted{color:var(--t2)}.small{font-size:12px}
+.nowrap{white-space:nowrap}
+h1{font-size:1.25rem;margin:0}
+h2{font-size:1rem;margin:2rem 0 .6rem;display:flex;align-items:baseline;gap:.6rem}
+h2 .muted{font-weight:400;font-size:13px}
+
+/* top bar: the whole system in one line */
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1rem;margin-bottom:1rem}
+.top .sp{flex:1}
+.kpi{display:flex;flex-wrap:wrap;gap:.5rem}
+.kpi span{border:1px solid var(--line);border-radius:999px;padding:.1rem .7rem;font-size:13px;background:var(--card)}
+.kpi b{font-weight:600}
+.kpi .bad{color:var(--dan);background:var(--danbg);border-color:transparent}
+
+/* problems: only when something is wrong, always first */
+.problems{border-radius:10px;background:var(--danbg);color:var(--dan);padding:.6rem .9rem;margin-bottom:.5rem}
+.problems li{margin:.15rem 0}
+.problems ul{margin:0;padding-left:1.1rem}
+.problems .muted{color:inherit;opacity:.75}
+
+/* status dots */
+.dot{display:inline-block;width:.55rem;height:.55rem;border-radius:50%;margin-right:.35rem;vertical-align:.05rem;background:var(--t3)}
+.dot.ok{background:var(--ok)}.dot.warn{background:#d39b1a}.dot.bad{background:var(--dan)}
+
+/* tables */
+.wide{overflow-x:auto}
+table{border-collapse:collapse;width:100%}
+th,td{text-align:left;vertical-align:top;padding:.45rem .6rem;border-bottom:1px solid var(--line)}
+th{font-size:11.5px;font-weight:600;text-transform:uppercase;letter-spacing:.03em;color:var(--t2);white-space:nowrap}
+td.acts{text-align:right;white-space:nowrap}
+tr.off td{color:var(--t3)}
+
+.tag{display:inline-block;white-space:nowrap;padding:0 .5rem;border-radius:999px;font-size:12px;border:1px solid var(--line);background:var(--card)}
+.tag.ok{color:var(--ok);background:var(--okbg);border-color:transparent}
+.tag.warn{color:var(--warn);background:var(--warnbg);border-color:transparent}
+.tag.bad{color:var(--dan);background:var(--danbg);border-color:transparent}
+.tag.acc{color:var(--acc);background:var(--accbg);border-color:transparent}
+
+button{font:inherit;font-size:12px;padding:.15rem .6rem;border-radius:6px;border:1px solid var(--line);background:transparent;color:inherit;cursor:pointer;white-space:nowrap}
+button:hover{background:var(--card)}
+button.danger{color:var(--dan);border-color:currentColor}
+button.new{position:relative}
+button.new::after{content:"new";position:absolute;top:-.55rem;right:-.4rem;font-size:9px;line-height:1;padding:.1rem .25rem;border-radius:4px;background:var(--acc);color:#fff}
+
+/* a number's flow, in words */
+.flow{display:flex;flex-wrap:wrap;gap:.25rem;align-items:center;font-size:12px;color:var(--t2)}
+.flow span{border:1px solid var(--line);border-radius:4px;padding:0 .35rem}
+.flow i{font-style:normal;color:var(--t3)}
+
+/* rooms */
+.rooms{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(22rem,100%),1fr));gap:.75rem}
+.room{border:1px solid var(--line);border-radius:10px;padding:.6rem .8rem;background:var(--card)}
+.room h3{margin:0 0 .3rem;font-size:14px;display:flex;justify-content:space-between;align-items:center;gap:1rem}
+.room ul{list-style:none;margin:0;padding:0}
+.room li{display:flex;flex-wrap:wrap;justify-content:space-between;gap:.25rem 1rem;padding:.25rem 0;border-top:1px solid var(--line)}
+.room li:first-child{border-top:0}
+.room .who{min-width:0;overflow-wrap:anywhere}
+.room .r{display:flex;gap:.3rem;align-items:center;margin-left:auto}
+
+/* nodes */
+.bar{display:inline-block;width:5rem;height:.4rem;border-radius:3px;background:var(--line);vertical-align:middle;margin-right:.4rem;overflow:hidden}
+.bar b{display:block;height:100%;background:var(--ok)}
+
+.acc{border:1px solid var(--line);border-radius:10px;margin:.6rem 0;overflow:hidden}
+.acc.bad{border-color:var(--dan)}
+.acchead{display:flex;flex-wrap:wrap;align-items:center;gap:.3rem .7rem;padding:.5rem .75rem;background:var(--card)}
+.acchead .name{font-weight:600}
+.acchead .sp{flex:1}
+.acc table th,.acc table td{padding-left:.75rem}
+.acc table tr:last-child td{border-bottom:0}
+/* the same columns in every card */
+.acc table{table-layout:fixed;min-width:38rem}
+.acc th:nth-child(1){width:38%}.acc th:nth-child(2){width:38%}.acc th:nth-child(3){width:10%}.acc th:nth-child(4){width:14%}
+details summary{cursor:pointer;color:var(--t2);font-size:13px;margin:.6rem 0 .3rem}
+
+/* notes for the discussion, not part of the page */
+.note{border-left:3px solid var(--acc);background:var(--accbg);padding:.4rem .7rem;margin:.5rem 0;font-size:12.5px;border-radius:0 6px 6px 0}
+
+dialog{border:1px solid var(--line);border-radius:12px;padding:1rem 1.2rem;max-width:34rem;background:var(--bg);color:var(--t)}
+dialog::backdrop{background:#0006}
+dialog pre{background:var(--card);padding:.6rem;border-radius:8px;font-size:12px;overflow:auto;max-height:18rem}
+</style>
+</head>
+<body>
+<main>
+
+<div class="top">
+  <h1>LittleTAD</h1>
+  <div class="kpi">
+    <span><b>3</b> calls</span>
+    <span><b>1</b> room</span>
+    <span>Recent</span>
+    <span class="bad"><b>2/3</b> accounts registered</span>
+    <span><b>3/3</b> nodes</span>
+  </div>
+  <div class="sp"></div>
+  <span class="muted small">updated every 2 s · <a href="#">JSON</a></span>
+</div>
+
+<!-- shown only while something is wrong; each line says what, where, since when -->
+<div class="problems">
+  <ul>
+    <li>SIP account <b>sipgate</b> on node <b>home</b>: registration failed, 403 Forbidden <span class="muted">· for 12 min · numbers +49 211 0000000 do not ring here</span></li>
+  </ul>
+</div>
+<p class="note">Problems block: the first thing to read. Failed registration, a node that went away, a node that is draining. Empty means all is well, and then the block is not shown at all.</p>
+
+<!-- ============ Live ============ -->
+<h2>Live <span class="muted">rooms, and the calls outside them</span></h2>
+<div class="rooms">
+  <div class="room">
+    <h3><span>room-1234 <span class="muted small">2 people · 4:12 · node easybell</span></span>
+      <button class="danger">End room</button></h3>
+    <ul>
+      <li><span class="who">+49 176 0000001 <span class="muted small">via +49 30 0000000</span></span>
+        <span class="r"><span class="muted small">4:12</span><button>Mute</button><button class="danger">Remove</button></span></li>
+      <li><span class="who">"Anna" &lt;sip:anna@example.com&gt; <span class="tag bad">muted</span></span>
+        <span class="r"><span class="muted small">1:03</span><button>Unmute</button><button class="danger">Remove</button></span></li>
+    </ul>
+  </div>
+</div>
+<div class="wide" style="margin-top:.75rem">
+<table>
+  <tr><th>From</th><th>Called</th><th>State</th><th>Where in the scenario</th><th>Time</th><th></th></tr>
+  <tr>
+    <td>+49 30 0000099</td>
+    <td class="mono">**71</td>
+    <td><span class="tag warn">in menu</span></td>
+    <td>menu <span class="muted small">· typed 3</span></td>
+    <td class="nowrap">0:14</td>
+    <td class="acts"><button class="danger">Hang up</button></td>
+  </tr>
+</table>
+</div>
+<p class="note">What happens comes first, what is set up below it; each number in the top bar is a link to its section. Rooms and calls of all nodes together, a call in a room only on the room's card; the node is a detail, shown in the room card and only when there is more than one. A call says which number it came in on, the block it is in, in words, and the digits so far.</p>
+
+<!-- ============ Recent ============ -->
+<h2>Recently ended <span class="muted">last 50</span></h2>
+<div class="wide">
+<table>
+  <tr><th>Ended</th><th>From</th><th>Called</th><th>Scenario</th><th>Talk</th><th>Last room</th><th>Reason</th></tr>
+  <tr><td>15:58</td><td>+49 176 0000001</td><td class="mono">+49 30 0000000</td><td>menu</td><td>0:20</td><td>room-1234</td><td>caller hung up</td></tr>
+  <tr><td>15:41</td><td>+49 30 0000099</td><td class="mono">**71</td><td>menu</td><td class="muted">not answered</td><td></td><td>closed <span class="muted">480</span></td></tr>
+</table>
+</div>
+<p class="note">Reasons in words (remote_hangup → "caller hung up"), with the code next to it.</p>
+
+<!-- ============ SIP accounts ============ -->
+<h2>SIP accounts <span class="muted">and the numbers each one answers</span></h2>
+
+<div class="acc">
+  <div class="acchead">
+    <span class="name"><span class="dot ok"></span>easybell</span>
+    <span class="muted small">sip.easybell.de · node easybell</span>
+    <span class="tag ok">registered</span>
+    <span class="muted small">200 · renews every 90 s · since 2 h</span>
+    <span class="sp"></span>
+    <button class="new">Re-register</button>
+  </div>
+  <div class="wide"><table>
+    <tr><th>Answers</th><th>Scenario</th><th>Now</th><th></th></tr>
+    <tr>
+      <td><span class="mono">+49 30 0000000</span><div class="muted small">line main · number</div></td>
+      <td><a href="#" data-sc="menu">menu</a>
+        <div class="flow"><span>menu</span><i>1</i><span>message</span><i>2</i><span>support</span><i>3</i><span>room by PIN</span></div></td>
+      <td><span class="tag acc">2 calls</span></td>
+      <td class="acts"><button class="new">Test call</button></td>
+    </tr>
+    <tr>
+      <td><span class="mono">+49 30 0000000‑…</span><div class="muted small">line ext · prefix, the rest is the extension</div></td>
+      <td><a href="#" data-sc="conf">conf</a>
+        <div class="flow"><span>PIN</span><i>→</i><span>room</span></div></td>
+      <td class="muted">—</td>
+      <td class="acts"><button class="new">Test call</button></td>
+    </tr>
+    <tr>
+      <td><span class="muted">any other number</span><div class="muted small">line rest</div></td>
+      <td><span class="muted">control plane decides</span></td>
+      <td class="muted">—</td>
+      <td class="acts"></td>
+    </tr>
+  </table></div>
+</div>
+
+<div class="acc">
+  <div class="acchead">
+    <span class="name"><span class="dot ok"></span>home</span>
+    <span class="muted small">192.168.1.1 · node speedport</span>
+    <span class="tag ok">registered</span>
+    <span class="muted small">200 · renews every 300 s · since 2 h</span>
+    <span class="sp"></span>
+    <button class="new">Re-register</button>
+  </div>
+  <div class="wide"><table>
+    <tr><th>Answers</th><th>Scenario</th><th>Now</th><th></th></tr>
+    <tr>
+      <td><span class="mono">**71</span><div class="muted small">no lines: the account's own number</div></td>
+      <td><a href="#" data-sc="menu">menu</a></td>
+      <td><span class="tag acc">1 call</span></td>
+      <td class="acts"><button class="new">Test call</button></td>
+    </tr>
+  </table></div>
+</div>
+
+<div class="acc bad">
+  <div class="acchead">
+    <span class="name"><span class="dot bad"></span>sipgate</span>
+    <span class="muted small">sipgate.de · node home</span>
+    <span class="tag bad">failed</span>
+    <span class="small">403 Forbidden · for 12 min · next try in 40 s</span>
+    <span class="sp"></span>
+    <button class="new">Re-register</button>
+  </div>
+  <div class="wide"><table>
+    <tr><th>Answers</th><th>Scenario</th><th>Now</th><th></th></tr>
+    <tr class="off">
+      <td><span class="mono">+49 211 0000000</span><div class="small">line main · does not ring while the account is not registered</div></td>
+      <td><a href="#" data-sc="support">support</a></td>
+      <td>—</td>
+      <td class="acts"><button class="new">Test call</button></td>
+    </tr>
+  </table></div>
+</div>
+
+<details>
+  <summary>Local accounts (3) · no registrar, reached only from inside: menu, conf, support</summary>
+  <div class="wide"><table>
+    <tr><th>Account</th><th>Answers</th><th>Scenario</th></tr>
+    <tr><td class="mono">menu</td><td class="mono muted">menu</td><td><a href="#" data-sc="menu">menu</a></td></tr>
+    <tr><td class="mono">conf</td><td class="mono muted">conf</td><td><a href="#" data-sc="conf">conf</a></td></tr>
+    <tr><td class="mono">support</td><td class="mono muted">support</td><td><a href="#" data-sc="support">support</a></td></tr>
+  </table></div>
+</details>
+<p class="note">One card per SIP account: its registration on top, the numbers it answers below, each with its scenario. An account without lines answers its own user. Accounts are sorted by name across nodes; the node is a detail in the header. A failed account is red and its numbers are grey: they cannot ring now. The scenario is named by its file (menu.json → "menu"), the chips are its top menu in words, a click opens it. The user name and full SIP URI stay out of the page (login data). "Test call" (new) would call the number from the node and play the start of the flow.</p>
+
+<!-- ============ Nodes ============ -->
+<h2>Nodes</h2>
+<div class="wide">
+<table>
+  <tr><th>Node</th><th>State</th><th>Calls</th><th>CPU</th><th>Version</th><th>Connected</th><th></th></tr>
+  <tr>
+    <td class="mono">easybell</td><td><span class="dot ok"></span>online</td>
+    <td class="nowrap"><span class="bar"><b style="width:8%"></b></span>2 / 25</td><td>1%</td>
+    <td class="muted">0.10.0</td><td class="muted">2 h</td>
+    <td class="acts"><button>Drain</button></td>
+  </tr>
+  <tr>
+    <td class="mono">speedport</td><td><span class="dot ok"></span>online</td>
+    <td class="nowrap"><span class="bar"><b style="width:4%"></b></span>1 / 25</td><td>0%</td>
+    <td class="muted">0.10.0</td><td class="muted">2 h</td>
+    <td class="acts"><button>Drain</button></td>
+  </tr>
+  <tr>
+    <td class="mono">home</td><td><span class="dot warn"></span>draining <span class="muted small">· 0 calls left</span></td>
+    <td class="nowrap"><span class="bar"><b style="width:0"></b></span>0 / 25</td><td>0%</td>
+    <td class="muted">0.10.0</td><td class="muted">5 d</td>
+    <td class="acts"><button class="new">Resume</button></td>
+  </tr>
+</table>
+</div>
+<p class="note">One row per node instead of a section per node. Drain exists in the API (/api/drain) but has no button today; Resume would need a new message to the node.</p>
+
+</main>
+
+<dialog id="sc">
+  <h3 style="margin:0 0 .5rem">Scenario <span id="scname"></span></h3>
+  <p class="muted small" style="margin:0 0 .5rem">read-only; edited in the file, the control plane re-reads it</p>
+  <pre>{
+  "start": "greet",
+  "blocks": {
+    "greet": {"type": "answer", "next": "menu"},
+    "menu":  {"type": "menu", "prompt": "menu.wav",
+              "keys": {"1": "info", "2": "support", "3": "pin"}},
+    "pin":   {"type": "input", "digits": 4, "next": "room"},
+    "room":  {"type": "room", "name": "room-${digits}"}
+  }
+}</pre>
+  <form method="dialog" style="text-align:right"><button>Close</button></form>
+</dialog>
+<script>
+document.addEventListener('click', function (e) {
+  var a = e.target.closest('[data-sc]');
+  if (!a) return;
+  e.preventDefault();
+  document.getElementById('scname').textContent = a.dataset.sc;
+  document.getElementById('sc').showModal();
+});
+</script>
+</body>
+</html>

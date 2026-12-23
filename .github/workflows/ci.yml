@@ -1,0 +1,217 @@
+# SPDX-FileCopyrightText: 2026 Yury Gargay
+# SPDX-License-Identifier: GPL-3.0-or-later
+# The checks of tests/run-all.sh, in parallel: unit tests (the node's run in
+# its image build), the SIP suite against the release and the sanitizer
+# image, with and without the control plane, and the compose stack.
+# A push to main or a version tag that passes them all publishes the images
+# of the compose stack for amd64 and arm64 to the GitHub container registry
+# (deploy/all-in-one/README.md, "Published images").
+name: CI
+
+on:
+  push:
+    branches: [main]
+    # version tags always run: GitHub does not apply path filters to tags
+    tags: ["v[0-9]*"]
+    # nothing to test or publish when only documentation changes
+    paths-ignore: ["docs/**", "**.md"]
+  pull_request:
+    paths-ignore: ["docs/**", "**.md"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # a version tag is the version; anything else is described from git
+  # (deploy/version.sh), which needs the history: fetch-depth 0
+  TAD_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+
+jobs:
+  control:
+    name: tad-control
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: apps/tad-control
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.27"
+          cache-dependency-path: apps/tad-control/go.sum
+      - name: gofmt
+        run: test -z "$(gofmt -l . | tee /dev/stderr)"
+      - run: go vet ./...
+      - run: go test -race ./...
+
+  node:
+    name: tad-node image, ${{ matrix.image }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      matrix:
+        include:
+          - {image: dev, sanitize: "OFF"}
+          - {image: asan, sanitize: "ON"}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          submodules: true
+          fetch-depth: 0
+      - name: Build, with the unit tests
+        run: |
+          docker build --build-arg SANITIZE=${{ matrix.sanitize }} \
+            --build-arg VERSION="$(deploy/version.sh)" -t tad-node:${{ matrix.image }} apps/tad-node
+      - run: docker save tad-node:${{ matrix.image }} | gzip -1 > image.tar.gz
+      - uses: actions/upload-artifact@v7
+        with:
+          name: tad-node-${{ matrix.image }}
+          path: image.tar.gz
+          compression-level: 0
+          retention-days: 1
+
+  sip:
+    name: SIP tests, ${{ matrix.image }}, ${{ matrix.mode }} ${{ matrix.part }}
+    needs: node
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # the full suite in two parts: every second test file
+          - {image: dev, mode: local, part: 1}
+          - {image: dev, mode: local, part: 2}
+          - {image: asan, mode: local, part: 1}
+          - {image: asan, mode: local, part: 2}
+          - {image: asan, mode: remote}
+          - {image: dev, mode: remote-down}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: tad-node-${{ matrix.image }}
+      - run: docker load < image.tar.gz
+      - name: Test
+        env:
+          IMAGE: tad-node:${{ matrix.image }}
+          MODE: ${{ matrix.mode }}
+          PART: ${{ matrix.part }}
+          SKIP_BUILD: "1"
+        run: |
+          files=()
+          if [ -n "$PART" ]; then
+            i=0
+            for f in tests/sip/test_*.py; do
+              if [ $((i % 2 + 1)) -eq "$PART" ]; then files+=("$(basename "$f")"); fi
+              i=$((i + 1))
+            done
+          fi
+          tests/sip/run.sh -q "${files[@]}"
+
+  stack:
+    name: compose stack
+    needs: node
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/download-artifact@v8
+        with:
+          name: tad-node-dev
+      - run: docker load < image.tar.gz
+      - run: SKIP_NODE_BUILD=1 tests/all-in-one/run.sh -q
+
+  publish:
+    name: images, ${{ matrix.arch }}
+    if: github.event_name == 'push'
+    needs: [control, sip, stack]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        include:
+          - {arch: amd64, runner: ubuntu-latest}
+          - {arch: arm64, runner: ubuntu-24.04-arm}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          submodules: true
+          fetch-depth: 0
+      # amd64: the node image the suites have tested; arm64: built here
+      - uses: actions/download-artifact@v8
+        if: matrix.arch == 'amd64'
+        with:
+          name: tad-node-dev
+      - if: matrix.arch == 'amd64'
+        run: |
+          docker load < image.tar.gz
+          echo SKIP_NODE_BUILD=1 >> "$GITHUB_ENV"
+      - run: deploy/all-in-one/build.sh
+      - name: Test the stack
+        run: SKIP_BUILD=1 tests/all-in-one/run.sh -q
+      - name: Push
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARCH: ${{ matrix.arch }}
+          # one plain image per architecture; the next job joins them
+          BUILDX_NO_DEFAULT_ATTESTATIONS: "1"
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          # the node without the demo prompts: sounds come from a volume
+          for local in tad-node:plain tad-control:demo; do
+            name="${local%%:*}"
+            image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/$name:$version-$ARCH"
+            echo "FROM $local" | docker build -t "$image" \
+              --label "org.opencontainers.image.title=$name" \
+              --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+              --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+              --label "org.opencontainers.image.version=$(deploy/version.sh)" \
+              --label "org.opencontainers.image.licenses=GPL-3.0-or-later" -
+            docker push "$image"
+          done
+
+  manifest:
+    name: image tags
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      packages: write
+    steps:
+      - name: Join the architectures under the public tags
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          tags=("$version")
+          # a release, not a pre-release such as v1.2.0-rc1
+          if [ "$GITHUB_REF_TYPE" = tag ] && [[ "$version" != *-* ]]; then
+            tags+=("${version%.*}" latest)
+          fi
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          for name in tad-node tad-control; do
+            image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/$name"
+            args=()
+            for t in "${tags[@]}"; do args+=(-t "$image:$t"); done
+            docker buildx imagetools create "${args[@]}" "$image:$version-amd64" "$image:$version-arm64"
+            echo "\`$image\`: ${tags[*]}" >> "$GITHUB_STEP_SUMMARY"
+          done

@@ -1,0 +1,17 @@
+{
+  "node": {
+    "log_level": 4,
+    "max_calls": 16,
+    "bind": "0.0.0.0",
+    "port": 5060,
+    "transport": "udp",
+    "recordings_dir": "./recordings/",
+    "max_room_members": 10,
+    "rtcp_timeout_s": 30
+  },
+  "codecs": ["G722/16000", "PCMU/8000", "PCMA/8000"],
+  "accounts": [
+    {"account": "menu", "user": "menu", "domain": "127.0.0.1",
+     "scenario": "menu.json", "dtmf_methods": ["rfc4733", "info", "inband"]}
+  ]
+}

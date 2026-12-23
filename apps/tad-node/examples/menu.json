@@ -1,0 +1,108 @@
+{
+  "format": 1,
+  "start": "answer",
+  "blocks": {
+    "answer": {
+      "type": "answer",
+      "name": "Incoming call",
+      "ring_s": 1,
+      "next": "main"
+    },
+    "main": {
+      "type": "menu",
+      "name": "Main menu",
+      "prompt": {
+        "files": [
+          "menu.wav"
+        ],
+        "loop": true
+      },
+      "options": [
+        {
+          "keys": "1",
+          "next": "info"
+        },
+        {
+          "keys": "2",
+          "next": "hold"
+        },
+        {
+          "keys": "3",
+          "next": "pin"
+        },
+        {
+          "keys": "0",
+          "next": "bye"
+        }
+      ],
+      "invalid": {
+        "files": [
+          "wrong.wav"
+        ]
+      },
+      "silence": {
+        "s": 60,
+        "next": "end"
+      }
+    },
+    "info": {
+      "type": "message",
+      "name": "Information",
+      "files": [
+        "info.wav"
+      ],
+      "next": "main"
+    },
+    "hold": {
+      "type": "tone",
+      "name": "Tone",
+      "tone": "ringback",
+      "s": 5,
+      "next": "main",
+      "any_key": "main"
+    },
+    "pin": {
+      "type": "input",
+      "name": "PIN entry",
+      "prompt": {
+        "files": [
+          "enter_pin.wav"
+        ],
+        "loop": true
+      },
+      "digits": 4,
+      "save_as": "pin",
+      "next": "room",
+      "invalid": {
+        "files": [
+          "pin_wrong.wav"
+        ]
+      },
+      "attempts": 3,
+      "exhausted": "end",
+      "silence": {
+        "s": 30,
+        "next": "end"
+      }
+    },
+    "room": {
+      "type": "room",
+      "name": "Room",
+      "room": "room-${pin}",
+      "announce": [
+        "joined.wav"
+      ]
+    },
+    "bye": {
+      "type": "message",
+      "name": "Goodbye",
+      "files": [
+        "bye.wav"
+      ],
+      "next": "end"
+    },
+    "end": {
+      "type": "hangup"
+    }
+  }
+}

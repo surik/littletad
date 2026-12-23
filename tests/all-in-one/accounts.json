@@ -1,0 +1,22 @@
+{
+  "dial_allow": [],
+  "dtmf_methods": ["rfc4733", "info", "inband"],
+  "nodes": {
+    "speedport": {"accounts": [
+      {"account": "menu", "user": "menu", "domain": "demo.invalid", "scenario": "menu.json"},
+      {"account": "conf", "user": "conf", "domain": "demo.invalid", "scenario": "conf.json"},
+      {"account": "meeting", "user": "meeting", "domain": "demo.invalid", "scenario": "meeting.json"},
+      {"account": "support", "user": "support", "domain": "demo.invalid", "scenario": "support.json"},
+      {"account": "office", "user": "office", "domain": "demo.invalid", "scenario": "office.json"},
+      {"account": "voicemail", "user": "voicemail", "domain": "demo.invalid", "scenario": "voicemail.json"}
+    ]},
+    "second": {"accounts": [
+      {"account": "menu", "user": "menu", "domain": "demo.invalid", "scenario": "menu.json"},
+      {"account": "conf", "user": "conf", "domain": "demo.invalid", "scenario": "conf.json"},
+      {"account": "meeting", "user": "meeting", "domain": "demo.invalid", "scenario": "meeting.json"},
+      {"account": "support", "user": "support", "domain": "demo.invalid", "scenario": "support.json"},
+      {"account": "office", "user": "office", "domain": "demo.invalid", "scenario": "office.json"},
+      {"account": "voicemail", "user": "voicemail", "domain": "demo.invalid", "scenario": "voicemail.json"}
+    ]}
+  }
+}

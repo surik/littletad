@@ -1,0 +1,18 @@
+{
+  "node": {
+    "log_level": 3,
+    "max_calls": 25,
+    "bind": "0.0.0.0",
+    "port": 5060,
+    "transport": "udp+tcp",
+    "recordings_dir": "/var/lib/littletad/recordings/",
+    "max_room_members": 10,
+    "rtcp_timeout_s": 30
+  },
+  "codecs": [
+    "G722/16000",
+    "PCMU/8000",
+    "PCMA/8000"
+  ],
+  "accounts": []
+}
