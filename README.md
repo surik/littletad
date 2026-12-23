@@ -12,8 +12,9 @@ over public networks without traditional telephone infrastructure.
 
 *A little phone system you can run yourself.*
 
-> Status: early, not yet released. `tad-node` runs calls by scenarios
-> ([apps/tad-node](apps/tad-node/README.md)); `tad-control` (a prototype,
+> Status: early. 0.1.0 is the first release, and the formats of the
+> configuration and of scenarios may still change. `tad-node` runs calls by
+> scenarios ([apps/tad-node](apps/tad-node/README.md)); `tad-control` (a prototype,
 > [apps/tad-control](apps/tad-control/README.md)) talks to nodes over WebSocket
 > ([docs/protocol.md](docs/protocol.md)), sends them their SIP accounts with
 > their scenarios, follows the calls, and can drive calls step by step.
@@ -93,6 +94,17 @@ with Compose, and a router with telephony that lets SIP phones register.
    `PROMPT_LANG=de` or `ru` in front makes the prompts German or Russian. If
    the address it prints is not the one the router reaches this machine at,
    set it: `PUBLIC_ADDR=192.168.2.20`.
+
+   With the images of the release nothing has to be compiled:
+
+   ```bash
+   export TAD_NODE_IMAGE=ghcr.io/surik/tad-node:0.1 TAD_CONTROL_IMAGE=ghcr.io/surik/tad-control:0.1
+   SKIP_BUILD=1 deploy/all-in-one/run-local.sh
+   ```
+
+   They come without voice prompts. A Mac makes them by itself; on Linux do
+   it once before the start (it needs `espeak-ng` and `sox`):
+   `demo/make-sounds.sh deploy/all-in-one/local/sounds`.
 
 5. Open http://localhost:8080 (from another computer: the machine's address
    instead of `localhost`): the account should be **registered**. Call your
