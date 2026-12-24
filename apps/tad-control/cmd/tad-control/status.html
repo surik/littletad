@@ -484,6 +484,11 @@
 {{- end}}
 
 
+{{/* a party: the name if they gave one, always with the address */}}
+{{define "party" -}}
+<span title="{{.Full}}">{{if .Name}}{{.Name}} <span class="muted small">{{.Addr}}</span>{{else}}{{.Addr}}{{end}}</span>
+{{- end}}
+
 {{define "content" -}}
 <span hidden data-title="{{.Calls}} call{{if ne .Calls 1}}s{{end}}, {{len .Rooms}} room{{if ne (len .Rooms) 1}}s{{end}} · LittleTAD"></span>
 {{$multi := gt (len .Nodes) 1}}
@@ -542,7 +547,7 @@
       {{range .Members}}
       <li>
         <span class="who">
-          {{.From}}
+          {{template "party" party .From}}
           {{if .Outgoing}}<span class="muted small">called via {{.Account}}</span>{{end}}
           {{if not .Outgoing}}{{with or .Called .Account}}<span class="muted small">via {{.}}</span>{{end}}{{end}}
           {{if eq .Role "listener"}}<span class="tag">listener</span>{{end}}
@@ -557,13 +562,13 @@
           {{end}}
           <button class="danger"
                   data-api="/api/call/hangup?node={{q $rm.Node}}&amp;call={{q .ID}}"
-                  data-confirm="Remove {{.From}} from {{$rm.Name}}? Their call is hung up.">Remove</button>
+                  data-confirm="Remove {{party .From}} from {{$rm.Name}}? Their call is hung up.">Remove</button>
         </span>
       </li>
       {{end}}
       {{range .Calling}}
       <li>
-        <span class="who">{{.From}} <span class="muted small">via {{.Account}}</span> <span class="tag warn">calling</span></span>
+        <span class="who">{{template "party" party .From}} <span class="muted small">via {{.Account}}</span> <span class="tag warn">calling</span></span>
         <span class="r">
           <span class="muted small">{{since .Started}}</span>
           <button class="danger" data-api="/api/call/hangup?node={{q $rm.Node}}&amp;call={{q .ID}}">Cancel</button>
@@ -583,7 +588,7 @@
     <tr><th>From</th><th>Called</th><th>State</th><th>Where</th><th>Digits</th><th>Time</th>{{if $multi}}<th>Node</th>{{end}}<th></th></tr>
     {{range .Live}}{{if not .Room}}
     <tr>
-      <td>{{.From}}<div class="muted mono small" title="{{.ID}}">{{if .Outgoing}}called by us{{else}}{{.Remote}}{{end}}</div></td>
+      <td>{{template "party" party .From}}<div class="muted mono small" title="{{.ID}}">{{if .Outgoing}}called by us{{else}}{{.Remote}}{{end}}</div></td>
       <td>{{if .Called}}<span class="mono">{{.Called}}</span>{{end}}<div class="muted small">{{.Account}}{{with .Line}} · {{.}}{{end}}</div></td>
       <td><span class="tag {{if or (eq .State "ringing") (eq .State "calling")}}warn{{else if eq .State "bridged"}}acc{{end}}">{{.State}}</span></td>
       <td>
@@ -595,7 +600,7 @@
       <td class="acts">
         <button class="danger"
                 data-api="/api/call/hangup?node={{q .Node}}&amp;call={{q .ID}}"
-                data-confirm="Hang up the call {{if .Outgoing}}to{{else}}from{{end}} {{.From}}?">Hang up</button>
+                data-confirm="Hang up the call {{if .Outgoing}}to{{else}}from{{end}} {{party .From}}?">Hang up</button>
       </td>
     </tr>
     {{end}}{{end}}
@@ -616,10 +621,10 @@
     <tr><th>Left</th><th>From</th><th>Called</th><th>Length</th><th>Mailbox</th>{{if $multi}}<th>Node</th>{{end}}<th></th></tr>
     {{range .Messages}}
     {{$is := printf "node=%s&mailbox=%s&id=%s" (q .Node) (q .Mailbox) (q .ID)}}
-    {{$from := or .Caller "unknown caller"}}
+    {{$from := caller .}}
     <tr{{if not .Heard}} class="new"{{end}}>
       <td class="nowrap"><span class="light"{{if not .Heard}} title="new"{{end}}></span><time data-ms="{{.At}}">{{moment .Time}}</time></td>
-      <td>{{$from}}</td>
+      <td>{{template "party" $from}}</td>
       <td>{{if .Called}}<span class="mono">{{.Called}}</span>{{end}}<div class="muted small">{{.Account}}{{with .Line}} · {{.}}{{end}}</div></td>
       <td class="nowrap">{{dur .Duration}}</td>
       <td>{{.Mailbox}}</td>
@@ -649,7 +654,7 @@
     {{range .Recent}}
     <tr>
       <td class="nowrap"><time data-ms="{{.Ended.UnixMilli}}">{{moment .Ended}}</time></td>
-      <td>{{.From}}{{if .Outgoing}}<div class="muted small">called by us</div>{{end}}</td>
+      <td>{{template "party" party .From}}{{if .Outgoing}}<div class="muted small">called by us</div>{{end}}</td>
       <td>{{if .Called}}<span class="mono">{{.Called}}</span>{{end}}<div class="muted small">{{.Account}}{{with .Line}} · {{.}}{{end}}</div></td>
       <td>{{if .Talk}}{{dur .Talk}}{{else}}<span class="muted">not answered</span>{{end}}</td>
       <td>{{.LastRoom}}</td>

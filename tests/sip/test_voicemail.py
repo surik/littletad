@@ -115,10 +115,11 @@ def test_greeting_beep_message(machine):
     d = ev["data"]
     assert ev["recording"] == note["id"]
     assert d["file"] == f"voicemail/home/{note['id']}.wav"
-    for f in ("mailbox", "call", "caller", "at", "duration_ms", "bytes"):
+    for f in ("mailbox", "call", "caller", "from", "at", "duration_ms", "bytes"):
         assert d[f] == note[f], f
     assert (note["mailbox"], note["call"], note["account"]) == ("home", cid, "m")
     assert note["caller"] == "tester"
+    assert note["from"].startswith("<sip:tester@"), note    # and where that is
     assert abs(note["at"] / 1000 - time.time()) < 60
     assert abs(note["duration_ms"] - len(pcm) * 1000 / rate) < 50
     assert 3500 < note["duration_ms"] < 5500, note

@@ -34,7 +34,8 @@ type Message struct {
 	Call       string `json:"call"`
 	Account    string `json:"account,omitempty"`
 	Line       string `json:"line,omitempty"`
-	Caller     string `json:"caller,omitempty"`
+	Caller     string `json:"caller,omitempty"` // the user part of From, a number as the lines have it
+	From       string `json:"from,omitempty"`   // the caller as SIP has them
 	Called     string `json:"called,omitempty"`
 	At         int64  `json:"at"` // unix, ms
 	DurationMS int64  `json:"duration_ms"`

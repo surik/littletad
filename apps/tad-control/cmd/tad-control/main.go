@@ -623,6 +623,8 @@ func icon(contentType string, data []byte) http.HandlerFunc {
 // statusPage is the page and its refreshed part (status.html).
 var statusPage = template.Must(template.New("status").Funcs(template.FuncMap{
 	"since":   since,
+	"party":   partyOf,
+	"caller":  callerOf,
 	"dur":     dur,
 	"short":   short,
 	"percent": percent,

@@ -537,9 +537,9 @@ outside this protocol for now.
 
 A `record` block of a scenario (scenario.md 3) records without a command.
 `recording.done` then has an id made by the node as its `recording`, and in
-`data` also `mailbox`, `account`, `line`, `caller`, `called` (each if known)
-and `at` (when the recording began, Unix time in ms). The files, under the
-recordings dir:
+`data` also `mailbox`, `account`, `line`, `caller`, `from`, `called` (each if
+known; as in `call.incoming`) and `at` (when the recording began, Unix time
+in ms). The files, under the recordings dir:
 
 | File | |
 |---|---|

@@ -1058,7 +1058,8 @@ static void on_recording(const tad_recording_t *r)
     cJSON_AddNumberToObject(d, "bytes", (double)r->bytes);
     if (r->note) {                      /* a message left by a caller */
         static const char *const fields[] = { "mailbox", "account", "line",
-                                              "caller", "called", "at" };
+                                              "caller", "from", "called",
+                                              "at" };
         for (unsigned i = 0; i < PJ_ARRAY_SIZE(fields); i++) {
             const cJSON *v = cJSON_GetObjectItemCaseSensitive(r->note, fields[i]);
             if (v)

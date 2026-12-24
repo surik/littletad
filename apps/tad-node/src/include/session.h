@@ -94,6 +94,7 @@ typedef struct {
     pjsua_recorder_id   recorder;   /* PJSUA_INVALID_ID: none */
     pj_str_t            path;       /* .part.wav while recording */
     char                id[37], mailbox[32];
+    char                from[256];  /* who the caller is, as SIP has it */
     pj_int64_t          at_ms;      /* wall clock */
     unsigned            started, voice_from, voice_to;     /* ticks, ms */
     unsigned            min_ms;

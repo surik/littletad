@@ -45,6 +45,10 @@ numbers, without 0900, 0180 and the like:
 "dial_allow": ["^sip:(\\+49|0049|0)(1[5-7]|[2-6]|7[1-9]|8[1-9]|9[1-9])[0-9]{5,12}@"]
 ```
 
+A caller with a phone number is shown as the number alone, any other SIP
+address as `anna@example.com`, with the name they gave, if any, before it. The
+address as SIP has it is in the tooltip and in `/api/status`.
+
 With `-recordings DIR` the page also lists the messages callers left
 (a scenario's `record` block, [docs/scenario.md](../../docs/scenario.md)):
 who called and when, new ones marked; Play marks a message as heard, Delete

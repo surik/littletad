@@ -66,6 +66,7 @@ void voicemail_media(tad_session_t *s)
 int voicemail_start(tad_session_t *s, const char *mailbox, unsigned min_s)
 {
     tad_message_t *m = &s->message;
+    pjsua_call_info ci;
     char name[128];
 
     if (m->recorder != PJSUA_INVALID_ID || !session_leg_up(s, TAD_LEG_A))
@@ -75,6 +76,10 @@ int voicemail_start(tad_session_t *s, const char *mailbox, unsigned min_s)
     pj_ansi_snprintf(name, sizeof(name), "voicemail/%s/%s", mailbox, m->id);
     if (tad_recorder_open(s->pool, name, &m->path, &m->recorder) != 0)
         return -1;
+    m->from[0] = '\0';
+    if (pjsua_call_get_info(s->leg[TAD_LEG_A].id, &ci) == PJ_SUCCESS)
+        pj_ansi_snprintf(m->from, sizeof(m->from), "%.*s",
+                         (int)ci.remote_info.slen, ci.remote_info.ptr);
     m->at_ms = wall_ms();
     m->started = m->voice_from = m->voice_to = ticks_ms();
     m->loud = m->peak = 0;
@@ -122,6 +127,7 @@ static cJSON *note_of(const tad_session_t *s)
     add_text(o, "account", s->account ? s->account->id : "");
     add_text(o, "line", s->route.line);
     add_text(o, "caller", s->route.caller);
+    add_text(o, "from", m->from);
     add_text(o, "called", s->route.called);
     cJSON_AddNumberToObject(o, "at", (double)m->at_ms);
     return o;
