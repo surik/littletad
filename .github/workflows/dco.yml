@@ -20,6 +20,9 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
           ref: ${{ github.event.pull_request.head.sha }}
-      - run: git show "$BASE:tests/dco.sh" > "$RUNNER_TEMP/dco.sh" && bash "$RUNNER_TEMP/dco.sh" "$BASE..HEAD"
+      # Dependabot signs off with another address than its author's. The
+      # login of who opened the pull request cannot be made up, an author can.
+      - if: github.event.pull_request.user.login != 'dependabot[bot]'
+        run: git show "$BASE:tests/dco.sh" > "$RUNNER_TEMP/dco.sh" && bash "$RUNNER_TEMP/dco.sh" "$BASE..HEAD"
         env:
           BASE: ${{ github.event.pull_request.base.sha }}

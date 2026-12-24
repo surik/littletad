@@ -1,0 +1,40 @@
+# SPDX-FileCopyrightText: 2026 Yury Gargay
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Pull requests for new versions of what the build uses, one for each kind.
+# Not here: the submodules. pjproject is moved to a release by hand, with
+# our patches checked against it (apps/tad-node/patches).
+# https://docs.github.com/code-security/dependabot/dependabot-version-updates/configuration-options-for-the-dependabot.yml-file
+
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: gomod
+    directory: /apps/tad-control
+    schedule:
+      interval: weekly
+
+  # the base images
+  - package-ecosystem: docker
+    directories:
+      - /apps/tad-control
+      - /apps/tad-node
+      - /deploy/all-in-one
+      - /tests/sip
+    schedule:
+      interval: weekly
+    groups:
+      images:
+        patterns: ["*"]
+
+  # Caddy
+  - package-ecosystem: docker-compose
+    directory: /deploy/all-in-one
+    schedule:
+      interval: weekly
