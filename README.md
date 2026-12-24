@@ -20,6 +20,13 @@ over public networks without traditional telephone infrastructure.
 > their scenarios, follows the calls, and can drive calls step by step.
 > Messages callers leave are played and deleted on the status page.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/status-dark.webp">
+  <img src="docs/images/status-light.webp" alt="The status page: a conference room with three callers, a call leaving a message, and the messages on the answering machine">
+</picture>
+
+*The status page, with made-up numbers.*
+
 ## Repository
 
 ```
