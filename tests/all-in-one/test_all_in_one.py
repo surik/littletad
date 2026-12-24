@@ -8,11 +8,13 @@ stack's network: the web server's host name is in TAD_HOST, the page's
 password in WEB_PASSWORD (user admin).
 """
 import base64
+import io
 import json
 import os
 import time
 import urllib.error
 import urllib.request
+import zipfile
 
 import pytest
 
@@ -148,6 +150,12 @@ def test_answering_machine(node):
         assert get(f"/api/message/audio?{q}", auth=None)[0] == 401
         code, wav = get(f"/api/message/audio?{q}")
         assert code == 200 and wav[:4] == b"RIFF" and len(wav) == m["bytes"]
+        assert get("/api/messages/export", auth=None)[0] == 401
+        code, data = get("/api/messages/export")
+        assert code == 200
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            [e] = json.loads(z.read("messages.json"))
+            assert e["id"] == m["id"] and not e["heard"] and z.read(e["file"]) == wav
         assert get(f"/api/message/heard?{q}", method="POST")[0] == 200
         assert [x["heard"] for x in status()["Messages"]] == [True]
         assert get(f"/api/message/delete?{q}", method="POST")[0] == 200

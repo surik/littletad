@@ -13,8 +13,10 @@
 package voicemail
 
 import (
+	"archive/zip"
 	"encoding/json"
 	"errors"
+	"io"
 	"io/fs"
 	"os"
 	"path"
@@ -131,6 +133,78 @@ func (s *Store) Audio(node, mailbox, id string) (*os.File, error) {
 		return nil, err
 	}
 	return s.root.Open(b + ".wav")
+}
+
+// Exported is a message in the messages.json of an export.
+type Exported struct {
+	Message
+	File string `json:"file"` // its recording in the zip file
+}
+
+// notInName is what a caller's number may not bring into a file name.
+var notInName = regexp.MustCompile(`[^A-Za-z0-9+]+`)
+
+// exportName is <node>/<mailbox>/<time, UTC>_<caller>_<end of the id>.wav:
+// in the order they were left, and never the same for two messages.
+func exportName(m Message) string {
+	caller := strings.Trim(notInName.ReplaceAllString(m.Caller, "-"), "-")
+	if caller == "" {
+		caller = "unknown"
+	}
+	if len(caller) > 40 {
+		caller = caller[:40]
+	}
+	return path.Join(m.Node, m.Mailbox,
+		m.Time().UTC().Format("20060102-150405Z")+"_"+caller+"_"+m.ID[len(m.ID)-12:]+".wav")
+}
+
+// Export writes the messages left at since (Unix time, ms) or later to w as
+// a zip file: the recordings, and last messages.json, a list of Exported,
+// the newest first. A message deleted meanwhile is left out. It returns how
+// many are in it; after an error the file is not complete.
+func (s *Store) Export(w io.Writer, since int64) (int, error) {
+	z := zip.NewWriter(w)
+	list := []Exported{}
+	for _, m := range s.List() {
+		if m.At < since {
+			continue
+		}
+		name := exportName(m)
+		err := s.export(z, m, name)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return len(list), err
+		}
+		list = append(list, Exported{m, name})
+	}
+	f, err := z.CreateHeader(&zip.FileHeader{Name: "messages.json", Method: zip.Deflate, Modified: time.Now()})
+	if err != nil {
+		return len(list), err
+	}
+	enc := json.NewEncoder(f)
+	enc.SetIndent("", "  ")
+	if err := enc.Encode(list); err != nil {
+		return len(list), err
+	}
+	return len(list), z.Close()
+}
+
+// export adds one recording, not compressed: that saves little on speech
+// and would cost a small server its CPU while calls run.
+func (s *Store) export(z *zip.Writer, m Message, name string) error {
+	in, err := s.Audio(m.Node, m.Mailbox, m.ID)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	out, err := z.CreateHeader(&zip.FileHeader{Name: name, Method: zip.Store, Modified: m.Time()})
+	if err != nil {
+		return err
+	}
+	_, err = io.Copy(out, in)
+	return err
 }
 
 // SetHeard marks a message as heard.

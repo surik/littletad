@@ -58,6 +58,19 @@ curl 'localhost:8080/api/status'          # "Messages", the newest first
 curl -o message.wav 'localhost:8080/api/message/audio?node=ID&mailbox=main&id=MESSAGE'
 curl -X POST 'localhost:8080/api/message/heard?node=ID&mailbox=main&id=MESSAGE'
 curl -X POST 'localhost:8080/api/message/delete?node=ID&mailbox=main&id=MESSAGE'
+curl -OJ 'localhost:8080/api/messages/export'   # all of them, a zip file
+```
+
+The export (on the page: Download all) has the recordings as
+`<node>/<mailbox>/<time, UTC>_<caller>_<end of the id>.wav` and
+`messages.json`, a list with the fields of `Messages` and the name of each
+`file`. It changes nothing: new messages stay new. `?since=MS` takes only
+those left at that moment or later (Unix time in ms, as in `at`). If
+something goes wrong on the way the connection is cut, so a script notices:
+
+```sh
+# a copy every night; behind a password add: -u admin:PASSWORD
+curl -fsS -o "messages-$(date +%F).zip" 'localhost:8080/api/messages/export'
 ```
 
 The last 20 ended calls are on the page. With `-calls FILE` they are still

@@ -18,7 +18,7 @@ over public networks without traditional telephone infrastructure.
 > [apps/tad-control](apps/tad-control/README.md)) talks to nodes over WebSocket
 > ([docs/protocol.md](docs/protocol.md)), sends them their SIP accounts with
 > their scenarios, follows the calls, and can drive calls step by step.
-> Messages callers leave are played and deleted on the status page.
+> Messages callers leave are played, downloaded and deleted on the status page.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/status-dark.webp">

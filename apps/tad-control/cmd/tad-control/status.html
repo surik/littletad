@@ -98,12 +98,13 @@
     .tag.bad { color: var(--dan); background: var(--danbg); border-color: transparent; }
     .tag.acc { color: var(--acc); background: var(--accbg); border-color: transparent; }
 
-    button {
+    button, a.btn {
       font: inherit; font-size: 12px; padding: .15rem .6rem; border-radius: 6px;
       border: 1px solid var(--line); background: transparent; color: inherit;
       cursor: pointer; white-space: nowrap;
     }
-    button:hover { background: var(--card); }
+    a.btn { font-weight: 400; margin-left: auto; }
+    button:hover, a.btn:hover { background: var(--card); }
     button.danger { color: var(--dan); border-color: currentColor; }
     button:disabled { opacity: .5; cursor: default; }
 
@@ -501,7 +502,7 @@
     <a href="#nodes"{{if lt .Online (len .Nodes)}} class="bad"{{end}}><b>{{.Online}}/{{len .Nodes}}</b> nodes</a>
   </nav>
   <div class="sp"></div>
-  <span class="muted small">updated every 2 s · <a href="/api/status">JSON</a></span>
+  <span class="muted small">updated every 2 s · <a href="/api/status">JSON</a> · <a href="https://github.com/surik/littletad" target="_blank" rel="noreferrer">GitHub</a></span>
 </header>
 
 {{with .Problems}}
@@ -607,7 +608,8 @@
 
 {{if .Voicemail}}
 <section id="messages">
-<h2>Messages <span class="muted">{{if .Messages}}{{len .Messages}} · {{.NewMessages}} new{{end}}</span></h2>
+<h2>Messages <span class="muted">{{if .Messages}}{{len .Messages}} · {{.NewMessages}} new{{end}}</span>
+  {{- if .Messages}}<a class="btn" href="/api/messages/export" download title="A zip file with all recordings and a list of them">Download all</a>{{end}}</h2>
 {{if .Messages}}
 <div class="wide">
   <table>

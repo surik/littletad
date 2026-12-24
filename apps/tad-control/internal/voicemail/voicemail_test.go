@@ -4,6 +4,9 @@
 package voicemail
 
 import (
+	"archive/zip"
+	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -143,5 +146,86 @@ func TestStaysInside(t *testing.T) {
 	}
 	if _, err := none.Audio("n1", "main", id2); !errors.Is(err, fs.ErrNotExist) {
 		t.Error(err)
+	}
+}
+
+// unzip reads an export: its files, and its messages.json.
+func unzip(t *testing.T, b []byte) (map[string]string, []Exported) {
+	t.Helper()
+	z, err := zip.NewReader(bytes.NewReader(b), int64(len(b)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := map[string]string{}
+	for _, f := range z.File {
+		r, err := f.Open()
+		if err != nil {
+			t.Fatal(err)
+		}
+		text, err := io.ReadAll(r) // checks the CRC too
+		if err != nil {
+			t.Fatal(err)
+		}
+		files[f.Name] = string(text)
+	}
+	var list []Exported
+	if err := json.Unmarshal([]byte(files["messages.json"]), &list); err != nil {
+		t.Fatal(err)
+	}
+	delete(files, "messages.json")
+	return files, list
+}
+
+// An export has every recording and says which is whose; since leaves the
+// older ones out; a message without its recording is not in it.
+func TestExport(t *testing.T) {
+	s, dir := store(t)
+	export := func(since int64) (map[string]string, []Exported) {
+		t.Helper()
+		var b bytes.Buffer
+		n, err := s.Export(&b, since)
+		if err != nil {
+			t.Fatal(err)
+		}
+		files, list := unzip(t, b.Bytes())
+		if n != len(list) || n != len(files) {
+			t.Errorf("%d exported, %d listed, %d files", n, len(list), len(files))
+		}
+		return files, list
+	}
+	if files, list := export(0); len(files) != 0 || list == nil {
+		t.Errorf("no messages: %v %v", files, list)
+	}
+	leave(t, dir, "n1", "main", id1, 1766325600000)
+	leave(t, dir, "n2", "home", id2, 1766325660000)
+	leave(t, dir, "n1", "main", id3, 1766325700000)
+	os.Remove(filepath.Join(dir, "n1", "voicemail", "main", id3+".wav"))
+	if err := s.SetHeard("n1", "main", id1); err != nil {
+		t.Fatal(err)
+	}
+	files, list := export(0)
+	const first = "n1/main/20251221-140000Z_+4930123_000000000001.wav"
+	if files[first] != "RIFF"+id1 || files["n2/home/20251221-140100Z_+4930123_000000000002.wav"] != "RIFF"+id2 {
+		t.Errorf("files %v", files)
+	}
+	if len(list) != 2 || list[1].File != first || list[1].ID != id1 || !list[1].Heard || list[0].Heard || list[1].Caller != "+4930123" {
+		t.Errorf("messages.json %+v", list)
+	}
+	if _, list := export(1766325660000); len(list) != 1 || list[0].ID != id2 {
+		t.Errorf("since: %+v", list)
+	}
+}
+
+// What a caller sends as a number cannot lead out of the folder the file
+// is unpacked to.
+func TestExportName(t *testing.T) {
+	for caller, want := range map[string]string{
+		"../../etc/passwd": "etc-passwd", "": "unknown", "..": "unknown",
+		`a\\b/c`: "a-b-c", "+49 30 123": "+49-30-123",
+	} {
+		m := Message{Node: "n1", Mailbox: "main", ID: id1, Caller: caller}
+		if got := exportName(m); got != "n1/main/19700101-000000Z_"+want+"_000000000001.wav" {
+			t.Errorf("%q: %s", caller, got)
+		}
 	}
 }

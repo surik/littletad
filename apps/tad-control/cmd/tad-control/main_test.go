@@ -4,9 +4,11 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -67,7 +69,7 @@ func TestStatusPage(t *testing.T) {
 		"SIP account <b>acc-2</b> on node <b>n1</b>: registration failed, 403", "&#43;4930999 do not ring here",
 		`class="acc bad"`, `class="tag ok">registered`, "renews every 600 s", "sip.example.com · node n1",
 		"&#43;4930123", "menu", "<span>Main menu</span><i>1</i><span>Information</span>", "2 calls",
-		"&#43;4930124…", "the rest is the extension", "any other number", "control plane decides",
+		"&#43;4930124…", "the rest is the extension", "any other number", "control plane decides", `href="https://github.com/surik/littletad"`,
 		`<details id="local">`, "reached only from inside: conf<", "own number",
 		"draining", "50%", "not connected", "room-7", "caller hung up",
 		fmt.Sprintf(`<time data-ms="%d">`, now.UnixMilli()), // the browser makes it local
@@ -266,7 +268,7 @@ func TestMessages(t *testing.T) {
 	page := render(newStatus(reg, store))
 	for _, want := range []string{"<b>1</b> new message<", "&lt;b&gt;&#43;4930123", "&#43;4930999", "1:05",
 		`data-ms="1766325600000"`, `data-play="/api/message/audio?` + html, `data-heard="/api/message/heard?` + html,
-		`data-api="/api/message/delete?` + html, `<tr class="new">`} {
+		`href="/api/messages/export"`, `data-api="/api/message/delete?` + html, `<tr class="new">`} {
 		if !strings.Contains(page, want) {
 			t.Errorf("page lacks %q", want)
 		}
@@ -295,6 +297,20 @@ func TestMessages(t *testing.T) {
 	if w := do(audio(store), "GET", "node=..&mailbox=home&id="+id); w.Code != http.StatusNotFound {
 		t.Errorf("a path: %d", w.Code)
 	}
+	w = do(export(store), "GET", "")
+	if b := w.Body.Bytes(); w.Code != http.StatusOK || !bytes.HasPrefix(b, []byte("PK")) || !bytes.Contains(b, []byte("RIFF0123456789")) ||
+		w.Header().Get("Content-Type") != "application/zip" || !strings.Contains(w.Header().Get("Content-Disposition"), ".zip") {
+		t.Errorf("export: %d %v", w.Code, w.Header())
+	}
+	if w := do(export(store), "GET", "since=yesterday"); w.Code != http.StatusBadRequest {
+		t.Errorf("export since yesterday: %d", w.Code)
+	}
+	if w := do(export(nil), "GET", ""); w.Code != http.StatusNotFound {
+		t.Errorf("export without -recordings: %d", w.Code)
+	}
+	if s := newStatus(reg, store); s.NewMessages != 1 {
+		t.Error("an export marks messages as heard")
+	}
 	del, heard := message(store.Delete, "deleted"), message(store.SetHeard, "heard")
 	if w := do(del, "GET", query); w.Code != http.StatusMethodNotAllowed {
 		t.Errorf("GET delete: %d", w.Code)
@@ -315,5 +331,33 @@ func TestMessages(t *testing.T) {
 	}
 	if w := do(del, "POST", query); w.Code != http.StatusNotFound {
 		t.Errorf("delete again: %d", w.Code)
+	}
+}
+
+// An export that cannot be finished is no file that looks complete.
+func TestExportBreaksOff(t *testing.T) {
+	const id = "01a2942c-0000-7000-8000-000000000001"
+	dir := t.TempDir()
+	box := filepath.Join(dir, "n1", "voicemail", "home")
+	// a directory opens, but cannot be read
+	if err := os.MkdirAll(filepath.Join(box, id+".wav"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(box, id+".json"), []byte(`{"at":1}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	store, err := voicemail.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(export(store))
+	defer srv.Close()
+	r, err := http.Get(srv.URL)
+	if err == nil {
+		_, err = io.ReadAll(r.Body)
+		r.Body.Close()
+	}
+	if err == nil {
+		t.Error("the client did not notice")
 	}
 }

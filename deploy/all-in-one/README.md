@@ -202,7 +202,10 @@ Messages callers left are in the volume `recordings` (with
 `compose.local.yaml` in the folder `local/recordings`), a directory for each
 node; `docker compose down` keeps them, `down -v` deletes them. The nodes
 and the control plane run under the same user id (10001, or `TAD_UID` with
-`compose.local.yaml`), since both write there.
+`compose.local.yaml`), since both write there. Nothing makes copies of them:
+that is up to you. "Download all" on the page, or `/api/messages/export` for
+a script ([apps/tad-control](../../apps/tad-control/README.md)), gives all of
+them in one zip file.
 
 Caddy keeps its certificates in the volume `caddy-data`. Set `WEB_PASSWORD`
 or `WEB_PASSWORD_HASH` whenever the page is reachable from outside; the page

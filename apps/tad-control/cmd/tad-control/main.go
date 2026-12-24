@@ -27,7 +27,9 @@
 //	/api/message/heard?node=ID&mailbox=NAME&id=ID
 //	/api/message/delete?node=ID&mailbox=NAME&id=ID
 //
-// GET /api/message/audio?node=ID&mailbox=NAME&id=ID is the message itself.
+// GET /api/message/audio?node=ID&mailbox=NAME&id=ID is the message itself,
+// GET /api/messages/export all of them in a zip file (?since=MS: those left
+// at that moment or later, Unix time in ms).
 //
 // POSTs from other sites are refused (Origin / Sec-Fetch-Site); anything
 // else about who may use the page is up to a proxy in front (Caddy).
@@ -219,6 +221,7 @@ func main() {
 			return c, id, err
 		}))
 	mux.HandleFunc("/api/message/audio", audio(messages))
+	mux.HandleFunc("/api/messages/export", export(messages))
 	mux.HandleFunc("/api/message/heard", message(messages.SetHeard, "heard"))
 	mux.HandleFunc("/api/message/delete", message(messages.Delete, "deleted"))
 	mux.HandleFunc("/favicon.svg", icon("image/svg+xml", []byte(markSVG)))
@@ -281,6 +284,39 @@ func audio(store *voicemail.Store) http.HandlerFunc {
 		w.Header().Set("Content-Type", "audio/wav")
 		w.Header().Set("Cache-Control", "no-store")
 		http.ServeContent(w, r, "", time.Time{}, f)
+	}
+}
+
+// export sends the messages in one zip file. It is made while it is sent, so
+// an error on the way cuts the connection: the file is not to look complete.
+func export(store *voicemail.Store) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			http.Error(w, "GET only", http.StatusMethodNotAllowed)
+			return
+		}
+		if store == nil {
+			http.Error(w, "the control plane has no recordings (-recordings)", http.StatusNotFound)
+			return
+		}
+		var since int64
+		if s := r.URL.Query().Get("since"); s != "" {
+			var err error
+			if since, err = strconv.ParseInt(s, 10, 64); err != nil {
+				http.Error(w, "since: Unix time in ms", http.StatusBadRequest)
+				return
+			}
+		}
+		w.Header().Set("Content-Type", "application/zip")
+		w.Header().Set("Content-Disposition",
+			`attachment; filename="littletad-messages-`+time.Now().UTC().Format("20060102-150405")+`.zip"`)
+		w.Header().Set("Cache-Control", "no-store")
+		n, err := store.Export(w, since)
+		if err != nil {
+			slog.Error("export of the messages broke off", "messages", n, "err", err)
+			panic(http.ErrAbortHandler)
+		}
+		slog.Info("messages exported", "messages", n)
 	}
 }
 
