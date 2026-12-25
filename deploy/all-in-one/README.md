@@ -207,6 +207,39 @@ that is up to you. "Download all" on the page, or `/api/messages/export` for
 a script ([apps/tad-control](../../apps/tad-control/README.md)), gives all of
 them in one zip file.
 
+### Mail
+
+The control plane can send a mail about every message, with the recording,
+through your account at a mail provider:
+
+| Variable | |
+|---|---|
+| `SMTP_SERVER` | `host:port` of the provider's server for sending; without it no mail is sent |
+| `SMTP_USER`, `SMTP_PASSWORD` | the login there; many providers want an app password |
+| `MAIL_FROM` | the sender: an address the provider lets you send from |
+| `MAIL_TO` | who gets it: `me@example.org,you@example.org`; `sales=c@example.org` is for the mailbox `sales` only, which then goes to nobody else |
+| `PAGE_URL` | the page's address, for a link in the mail (default: `https://WEB_DOMAIN`) |
+| `TZ` | the time zone of the times in it, e.g. `Europe/Berlin` (default UTC) |
+| `SMTP_TLS` | `off` for a server in your own network without TLS and login |
+
+`run-local.sh` reads them from `local/mail.env` (`chmod 600`: it has a
+password), one `NAME='value'` on a line. To see whether it works:
+
+```bash
+docker compose -p tad-local -f deploy/all-in-one/compose.yaml exec control tad-control -mail-test
+```
+
+Port 465 is TLS from the start, any other one STARTTLS; nothing is sent
+without. Some hosting companies block 25, 465 and 587 (DigitalOcean does):
+take a provider that has 2525 as well.
+
+Messages from before it was turned on are not mailed. While the mail server
+cannot be reached the page says so, and the mails follow later: tried again
+after a minute, then less and less often, at least every hour. A recording
+over 7 MB (some seven minutes) stays on the page only. Mail puts voices and
+numbers of callers into your mailbox and your provider's hands: delete them
+there too.
+
 Caddy keeps its certificates in the volume `caddy-data`. Set `WEB_PASSWORD`
 or `WEB_PASSWORD_HASH` whenever the page is reachable from outside; the page
 can hang up calls, end rooms and play the messages.

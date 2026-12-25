@@ -32,6 +32,15 @@ services:
       - recordings:/var/lib/littletad/recordings
     environment:
       TAD_LOG_FORMAT: ${TAD_LOG_FORMAT:-json}
+      # mail about new messages (README.md, "Mail"); off without a server
+      TAD_SMTP_SERVER: ${SMTP_SERVER:-}
+      TAD_SMTP_USER: ${SMTP_USER:-}
+      TAD_SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      TAD_SMTP_TLS: ${SMTP_TLS:-on}
+      TAD_MAIL_FROM: ${MAIL_FROM:-}
+      TAD_MAIL_TO: ${MAIL_TO:-}
+      TAD_PAGE_URL: ${PAGE_URL:-${WEB_DOMAIN:+https://${WEB_DOMAIN}}}
+      TZ: ${TZ:-}
 
   caddy:
     image: caddy:2

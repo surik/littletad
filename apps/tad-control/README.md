@@ -77,6 +77,14 @@ something goes wrong on the way the connection is cut, so a script notices:
 curl -fsS -o "messages-$(date +%F).zip" 'localhost:8080/api/messages/export'
 ```
 
+With a mail server the control plane mails every message with its recording.
+It is set by the environment: `TAD_SMTP_SERVER` (`host:port`),
+`TAD_SMTP_USER`, `TAD_SMTP_PASSWORD`, `TAD_SMTP_TLS`, `TAD_MAIL_FROM`,
+`TAD_MAIL_TO`, `TAD_PAGE_URL` and `TZ`, which are the variables in
+[deploy/all-in-one, Mail](../../deploy/all-in-one/README.md#mail).
+`tad-control -mail-test` sends a test mail. What has been mailed is marked in
+`DIR` (`<id>.mailed`), so nothing is lost or sent twice over a restart.
+
 The last 20 ended calls are on the page. With `-calls FILE` they are still
 there after a restart: every call that ends is a line of JSON in `FILE` (who
 called which number, when, how long, why it ended). The file has callers'

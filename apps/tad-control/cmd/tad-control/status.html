@@ -615,6 +615,7 @@
 <section id="messages">
 <h2>Messages <span class="muted">{{if .Messages}}{{len .Messages}} · {{.NewMessages}} new{{end}}</span>
   {{- if .Messages}}<a class="btn" href="/api/messages/export" download title="A zip file with all recordings and a list of them">Download all</a>{{end}}</h2>
+{{with .MailProblem}}<ul class="problems"><li>Messages are not mailed <span class="muted">· {{.}} · will be tried again</span></li></ul>{{end}}
 {{if .Messages}}
 <div class="wide">
   <table>

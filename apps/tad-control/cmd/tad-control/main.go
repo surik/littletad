@@ -34,6 +34,9 @@
 // POSTs from other sites are refused (Origin / Sec-Fetch-Site); anything
 // else about who may use the page is up to a proxy in front (Caddy).
 //
+// With TAD_SMTP_SERVER and TAD_MAIL_TO every message is mailed too, with its
+// recording (README.md, "Mail"); -mail-test sends a test mail and exits.
+//
 // Nodes connect to ws://HOST:8080/v1/node. TAD_CONTROL_TOKENS ("node=token,…")
 // restricts which nodes are accepted; empty accepts any.
 package main
@@ -59,8 +62,10 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	_ "time/tzdata" // the image has none; TZ is for the times in mails
 
 	"littletad/tad-control/internal/config"
+	"littletad/tad-control/internal/mail"
 	"littletad/tad-control/internal/node"
 	"littletad/tad-control/internal/proto"
 	"littletad/tad-control/internal/voicemail"
@@ -78,6 +83,7 @@ func main() {
 	callsFile := flag.String("calls", "", "file to keep the ended calls in (default: none, they are gone after a restart)")
 	callsDays := flag.Int("calls-days", 90, "days a call stays in the -calls file; 0: for ever")
 	logFormat := flag.String("log-format", envOr("TAD_LOG_FORMAT", "text"), "log lines: text or json (default from TAD_LOG_FORMAT)")
+	mailTest := flag.Bool("mail-test", false, "send a test mail with the TAD_SMTP_… and TAD_MAIL_… settings and exit")
 	showVersion := flag.Bool("version", false, "print the version and exit")
 	flag.Parse()
 	if *showVersion {
@@ -89,6 +95,21 @@ func main() {
 		os.Exit(2)
 	}
 
+	if *mailTest {
+		m, err := newMailer(nil)
+		if err == nil && m == nil {
+			err = errors.New("TAD_SMTP_SERVER is not set")
+		}
+		if err == nil {
+			err = m.Test(context.Background())
+		}
+		if err != nil {
+			fatal("mail", err)
+		}
+		fmt.Println("the mail server took the test mail")
+		return
+	}
+
 	store, err := config.Open(*file)
 	if err != nil {
 		fatal("accounts", err)
@@ -98,6 +119,26 @@ func main() {
 	if *recordings != "" {
 		if messages, err = voicemail.Open(*recordings); err != nil {
 			fatal("recordings", err)
+		}
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	mailer, err := newMailer(messages)
+	if err == nil && mailer != nil && messages == nil {
+		err = errors.New("needs -recordings")
+	}
+	if err != nil {
+		fatal("mail", err)
+	}
+	mailerDone := make(chan struct{})
+	if mailer != nil {
+		go func() { mailer.Run(ctx); close(mailerDone) }()
+	} else {
+		close(mailerDone)
+		if messages != nil {
+			if err := messages.NoMail(); err != nil {
+				slog.Warn("mail: cannot forget when it was turned on", "err", err)
+			}
 		}
 	}
 
@@ -136,6 +177,11 @@ func main() {
 		},
 	})
 
+	current := func() status {
+		s := newStatus(reg, messages)
+		s.MailProblem = mailer.Problem()
+		return s
+	}
 	mux := http.NewServeMux()
 	mux.Handle("/v1/node", reg)
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
@@ -149,7 +195,7 @@ func main() {
 		if r.URL.Query().Get("part") != "" {
 			name = "content"
 		}
-		if err := statusPage.ExecuteTemplate(w, name, newStatus(reg, messages)); err != nil {
+		if err := statusPage.ExecuteTemplate(w, name, current()); err != nil {
 			slog.Error("status page", "err", err)
 		}
 	})
@@ -157,7 +203,7 @@ func main() {
 		w.Header().Set("Content-Type", "application/json")
 		enc := json.NewEncoder(w)
 		enc.SetIndent("", "  ")
-		enc.Encode(newStatus(reg, messages))
+		enc.Encode(current())
 	})
 	mux.HandleFunc("/api/drain", action(reg, func(n *node.Node, r *http.Request) (string, error) {
 		if err := n.Drain(r.Context()); err != nil {
@@ -242,9 +288,34 @@ func main() {
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, syscall.SIGINT, syscall.SIGTERM)
 	<-sig
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	srv.Shutdown(ctx)
+	cancel()
+	stopping, done := context.WithTimeout(context.Background(), 5*time.Second)
+	defer done()
+	srv.Shutdown(stopping)
+	<-mailerDone
+}
+
+// newMailer is set up by the environment: a password on the command line is
+// in every list of processes. Without TAD_SMTP_SERVER there is none.
+func newMailer(store *voicemail.Store) (*mail.Mailer, error) {
+	server := os.Getenv("TAD_SMTP_SERVER")
+	if server == "" {
+		return nil, nil
+	}
+	plain := false
+	switch v := envOr("TAD_SMTP_TLS", "on"); v {
+	case "on":
+	case "off":
+		plain = true
+	default:
+		return nil, fmt.Errorf("TAD_SMTP_TLS=%s: on or off", v)
+	}
+	return mail.New(mail.Config{
+		Server: server, Plain: plain,
+		User: os.Getenv("TAD_SMTP_USER"), Password: os.Getenv("TAD_SMTP_PASSWORD"),
+		From: os.Getenv("TAD_MAIL_FROM"), To: os.Getenv("TAD_MAIL_TO"),
+		Page: os.Getenv("TAD_PAGE_URL"),
+	}, store, func(m voicemail.Message) string { return callerOf(m).String() })
 }
 
 // status is what the page shows and /api/status returns.
@@ -254,6 +325,7 @@ type status struct {
 	Voicemail   bool   // the control plane has the recordings
 	Messages    []voicemail.Message
 	NewMessages int
+	MailProblem string `json:",omitempty"` // why messages are not mailed
 }
 
 func newStatus(reg *node.Registry, store *voicemail.Store) status {

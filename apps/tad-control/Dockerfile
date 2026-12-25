@@ -17,6 +17,8 @@ RUN mkdir -p /out/licenses && cp /usr/local/go/LICENSE /out/licenses/go \
 FROM debian:trixie-slim
 RUN useradd --system tad-control
 COPY --from=build /out/tad-control /usr/local/bin/tad-control
+# to check a mail server's certificate
+COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY --from=build /out/licenses/ /usr/share/doc/tad-control/
 USER tad-control
 EXPOSE 8080

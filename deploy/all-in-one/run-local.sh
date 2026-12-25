@@ -115,6 +115,11 @@ if [ -f "$local_dir/web.env" ]; then
   web="password from local/web.env"
 fi
 
+# the mail server for messages (README.md, "Mail")
+if [ -f "$local_dir/mail.env" ]; then
+  set -a; . "$local_dir/mail.env"; set +a
+fi
+
 echo "==> starting $project, nodes: $(echo $nodes), public address $addr, prompts: $prompts"
 c up -d --remove-orphans >/dev/null
 

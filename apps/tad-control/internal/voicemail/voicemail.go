@@ -7,6 +7,8 @@
 //	DIR/<node id>/voicemail/<mailbox>/<id>.wav
 //	DIR/<node id>/voicemail/<mailbox>/<id>.json   who called, when, how long
 //	DIR/<node id>/voicemail/<mailbox>/<id>.heard  empty; made here
+//	DIR/<node id>/voicemail/<mailbox>/<id>.mailed the same (package mail)
+//	DIR/.mail-since                               when mail was turned on
 //
 // The directory is all there is: messages left while the control plane
 // was away are in it too. A message is there when its .json is.
@@ -22,6 +24,7 @@ import (
 	"path"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -41,6 +44,7 @@ type Message struct {
 	DurationMS int64  `json:"duration_ms"`
 	Bytes      int64  `json:"bytes"`
 	Heard      bool   `json:"heard"`
+	Mailed     bool   `json:"mailed,omitempty"`
 }
 
 // Time is when the caller began to speak.
@@ -103,6 +107,8 @@ func (s *Store) List() []Message {
 		m.Node, m.Mailbox, m.ID = node, mailbox, id
 		_, err = s.root.Stat(b + ".heard")
 		m.Heard = err == nil
+		_, err = s.root.Stat(b + ".mailed")
+		m.Mailed = err == nil
 		out = append(out, m)
 	}
 	sort.Slice(out, func(i, j int) bool {
@@ -210,11 +216,41 @@ func (s *Store) export(z *zip.Writer, m Message, name string) error {
 
 // SetHeard marks a message as heard.
 func (s *Store) SetHeard(node, mailbox, id string) error {
+	return s.mark(node, mailbox, id, ".heard")
+}
+
+// SetMailed marks a message as mailed.
+func (s *Store) SetMailed(node, mailbox, id string) error {
+	return s.mark(node, mailbox, id, ".mailed")
+}
+
+const mailSince = ".mail-since"
+
+// MailSince is when mail was turned on: now, if that is not known yet. It
+// is good even with an error.
+func (s *Store) MailSince(now time.Time) (time.Time, error) {
+	if b, err := fs.ReadFile(s.root.FS(), mailSince); err == nil {
+		if ms, err := strconv.ParseInt(strings.TrimSpace(string(b)), 10, 64); err == nil {
+			return time.UnixMilli(ms), nil
+		}
+	}
+	return now, s.root.WriteFile(mailSince, []byte(strconv.FormatInt(now.UnixMilli(), 10)+"\n"), 0o644)
+}
+
+// NoMail forgets it: mail is off.
+func (s *Store) NoMail() error {
+	if err := s.root.Remove(mailSince); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return nil
+}
+
+func (s *Store) mark(node, mailbox, id, ext string) error {
 	b, err := s.find(node, mailbox, id)
 	if err != nil {
 		return err
 	}
-	f, err := s.root.OpenFile(b+".heard", os.O_CREATE|os.O_WRONLY, 0o644)
+	f, err := s.root.OpenFile(b+ext, os.O_CREATE|os.O_WRONLY, 0o644)
 	if err != nil {
 		return err
 	}
@@ -228,7 +264,7 @@ func (s *Store) Delete(node, mailbox, id string) error {
 	if err != nil {
 		return err
 	}
-	for _, ext := range []string{".wav", ".heard", ".json"} {
+	for _, ext := range []string{".wav", ".heard", ".mailed", ".json"} {
 		if err := s.root.Remove(b + ext); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return err
 		}

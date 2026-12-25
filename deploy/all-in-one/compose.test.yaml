@@ -18,3 +18,16 @@ services:
   control:
     volumes:
       - ../../tests/all-in-one/accounts.json:/etc/littletad/accounts.json:ro
+    environment:
+      TAD_SMTP_SERVER: mail:2525
+      TAD_SMTP_TLS: "off"
+      TAD_MAIL_FROM: tad@example.org
+      TAD_MAIL_TO: me@example.org
+      TAD_PAGE_URL: https://pbx.example.org
+      TZ: Europe/Berlin
+  mail:
+    image: tad-tests
+    command: ["python", "/mailserver.py"]
+    init: true
+    volumes:
+      - ../../tests/all-in-one/mailserver.py:/mailserver.py:ro

@@ -8,6 +8,7 @@ stack's network: the web server's host name is in TAD_HOST, the page's
 password in WEB_PASSWORD (user admin).
 """
 import base64
+import email
 import io
 import json
 import os
@@ -156,6 +157,17 @@ def test_answering_machine(node):
         with zipfile.ZipFile(io.BytesIO(data)) as z:
             [e] = json.loads(z.read("messages.json"))
             assert e["id"] == m["id"] and not e["heard"] and z.read(e["file"]) == wav
+        # mailed, with the recording
+        def mails():
+            with urllib.request.urlopen("http://mail:8025/", timeout=5) as r:
+                return [x for x in json.load(r) if m["id"] in x["mail"]]
+        [sent] = wait_for(mails, timeout=15)
+        assert sent["to"] == ["me@example.org"]
+        text, audio = email.message_from_string(sent["mail"]).get_payload()
+        assert audio.get_payload(decode=True) == wav
+        text = text.get_payload(decode=True).decode()
+        assert "https://pbx.example.org" in text and (" CET" in text or " CEST" in text), text
+        assert not status().get("MailProblem")
         assert get(f"/api/message/heard?{q}", method="POST")[0] == 200
         assert [x["heard"] for x in status()["Messages"]] == [True]
         assert get(f"/api/message/delete?{q}", method="POST")[0] == 200

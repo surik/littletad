@@ -24,6 +24,8 @@ FROM debian:trixie-slim
 RUN useradd --system --uid 10001 tad-control \
  && mkdir -p /var/lib/littletad/recordings && chmod 0777 /var/lib/littletad/recordings
 COPY --from=build /out/tad-control /usr/local/bin/tad-control
+# to check a mail server's certificate
+COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY --from=build /out/licenses/ /usr/share/doc/tad-control/
 COPY LICENSE /usr/share/doc/tad-control/
 COPY deploy/all-in-one/accounts.json /etc/littletad/accounts.json
