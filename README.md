@@ -33,6 +33,7 @@ over public networks without traditional telephone infrastructure.
 ```
 apps/tad-node/     media node (C): SIP, RTP, scenarios, rooms; its README has build, run, configuration
 apps/tad-control/  control plane prototype (Go): accounts with scenarios to nodes, status page
+apps/tad-speech/   optional (Go, with Piper): sounds from text for the page
 docs/              protocol, scenario format, specification, mockups, brand (docs/brand)
 deploy/            how it is run: a compose stack (control plane, nodes, web server)
 tests/             tests that run the built images: SIP/RTP suite, compose stack
@@ -41,7 +42,7 @@ demo/              answering machine, IVR menu and PIN conferences to try by han
 ```
 
 Every service is called `tad-<name>` and lives under `apps/`; a new service
-follows the same rule. Each app builds on its own (`apps/tad-node`: CMake, `apps/tad-control`: Go) and
+follows the same rule. Each app builds on its own (`apps/tad-node`: CMake, `apps/tad-control` and `apps/tad-speech`: Go) and
 keeps its unit tests next to its code. Documentation shared by the apps is
 in `docs/`; an app's README covers only building and running it.
 
@@ -149,6 +150,10 @@ the messages in `deploy/all-in-one/local/recordings/`.
   `WEB_PASSWORD='…'` (then start again; the user is `admin`). Without it
   everybody in your network can listen to the messages, and SIP accounts
   cannot be changed on the page. Never put the page on the internet without one.
+- **A greeting without your own voice**: start with
+  `SPEECH=1 deploy/all-in-one/run-local.sh`, and the page makes sounds from text,
+  in English, German or Russian, on your machine
+  ([more](deploy/all-in-one/README.md#speech-from-text)).
 - **More SIP accounts**: "Add account…" on the page, with what a Speedport, easybell or
   another provider gives you.
 - **Another scenario**: "New scenario…" under Scenarios adds a ready-made one (a

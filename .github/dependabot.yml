@@ -26,6 +26,7 @@ updates:
       - /apps/tad-control
       - /apps/tad-node
       - /deploy/all-in-one
+      - /apps/tad-speech
       - /tests/sip
     schedule:
       interval: weekly

@@ -41,6 +41,13 @@
 //	POST /api/sound?name=greeting.wav          the body (WAV) in its place
 //	POST /api/sound/delete?name=greeting.wav
 //
+// With -speech URL (or TAD_SPEECH_URL), the speech server
+// (apps/tad-speech), the page also makes them from text:
+//
+//	GET  /api/speech       the voices
+//	POST /api/speech       {"text", "voice", "pace"}: the speech, as WAV;
+//	                       nothing is saved
+//
 // The page's form for SIP accounts:
 //
 //	GET  /api/account?node=ID&account=NAME     the account, without its password
@@ -49,7 +56,18 @@
 //	POST /api/account?node=ID&account=NAME     the form, as JSON
 //	POST /api/account/delete?node=ID&account=NAME
 //
-// Accounts are changed on the page (there and in a node's Config) only with
+// Files it edits as they are, checked before they are saved; the nodes get
+// them at once (GET, POST):
+//
+//	/api/scenario?file=menu.json
+//	/api/node/config?node=ID
+//
+// Scenarios nobody answers with yet:
+//
+//	POST /api/scenario/add                     a ready-made one, or a document
+//	POST /api/scenario/delete?file=menu.json
+//
+// Accounts and scenarios are changed on the page (a node's Config, too) only with
 // -page-password (or TAD_PAGE_PASSWORD_SET=1), which says that the proxy asks
 // for one.
 //
@@ -99,6 +117,7 @@ import (
 	"littletad/tad-control/internal/node"
 	"littletad/tad-control/internal/proto"
 	"littletad/tad-control/internal/sounds"
+	"littletad/tad-control/internal/speech"
 	"littletad/tad-control/internal/voicemail"
 )
 
@@ -112,6 +131,7 @@ func main() {
 	incoming := flag.Int("incoming-timeout", 2000, "ms a node waits for a decision on a new call")
 	recordings := flag.String("recordings", "", "directory the nodes record into, each in a directory named by its id (voicemail)")
 	soundsDir := flag.String("sounds", "", "directory of your own sound files, the nodes' sounds directory; the page changes them if it can be written")
+	speechURL := flag.String("speech", envOr("TAD_SPEECH_URL", ""), "address of the speech server, for sounds from text on the page (default from TAD_SPEECH_URL; none: no such thing)")
 	callsFile := flag.String("calls", "", "file to keep the ended calls in (default: none, they are gone after a restart)")
 	callsDays := flag.Int("calls-days", 90, "days a call stays in the -calls file; 0: for ever")
 	messagesDays := flag.String("messages-days", envOr("TAD_MESSAGES_DAYS", "0"), "days a message is kept, heard or not; 0: until it is deleted by hand (default from TAD_MESSAGES_DAYS)")
@@ -154,6 +174,11 @@ func main() {
 		if ownSounds, err = sounds.Open(*soundsDir); err != nil {
 			fatal("sounds", err)
 		}
+	}
+
+	speaker, err := speech.New(*speechURL)
+	if err != nil {
+		fatal("speech", err)
 	}
 
 	keepDays, err := parseDays(*messagesDays)
@@ -238,6 +263,7 @@ func main() {
 		s.MessagesDays = keepDays
 		files := store.ScenarioFiles()
 		s.addSounds(ownSounds, store.File().Sounds(files))
+		s.Speech = speaker != nil
 		s.addScenarios(files, ownSounds)
 		if err := mayScenario(); err != nil {
 			s.ScenariosReadOnly = strings.TrimPrefix(err.Error(), "read-only: ")
@@ -363,6 +389,7 @@ func main() {
 		func(*http.Request, mail.Config) error { return mailing.Off() }))
 	mux.HandleFunc("/api/sound", sound(ownSounds))
 	mux.HandleFunc("/api/sound/delete", deleteSound(ownSounds))
+	mux.HandleFunc("/api/speech", speak(speaker))
 	mux.HandleFunc("/favicon.svg", icon("image/svg+xml", []byte(markSVG)))
 	mux.HandleFunc("/favicon.ico", icon("image/png", markPNG)) // asked for by browsers that take no SVG
 	mux.HandleFunc("/apple-touch-icon.png", icon("image/png", markPNG))
@@ -466,6 +493,7 @@ type status struct {
 	SoundFiles     bool // the control plane has the nodes' sounds directory
 	Sounds         []sounds.Sound
 	SoundsReadOnly string `json:",omitempty"` // why they cannot be changed here
+	Speech         bool   // there is a speech server
 	// why SIP accounts cannot be changed here
 	AccountsReadOnly string `json:",omitempty"`
 	// what there is to answer with
@@ -591,6 +619,59 @@ func deleteSound(store *sounds.Store) http.HandlerFunc {
 		}
 		slog.Info("sound deleted", "file", name)
 		w.Write([]byte("deleted\n"))
+	}
+}
+
+// speak lists the voices (GET) or has the text in the body spoken (POST).
+// The page turns the answer into a sound file and saves it as any other.
+func speak(c *speech.Client) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if c == nil {
+			http.Error(w, "there is no speech server (-speech)", http.StatusNotFound)
+			return
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		if r.Method == http.MethodGet {
+			voices, err := c.Voices(r.Context())
+			if err != nil {
+				speechError(w, r, err)
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			json.NewEncoder(w).Encode(struct {
+				Voices  []speech.Voice `json:"voices"`
+				MaxText int            `json:"max_text"`
+			}{voices, speech.MaxText})
+			return
+		}
+		if !mayPost(w, r) {
+			return
+		}
+		var t speech.Text
+		dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxEdit))
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(&t); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		wav, err := c.Speak(r.Context(), t)
+		if err != nil {
+			speechError(w, r, err)
+			return
+		}
+		w.Header().Set("Content-Type", "audio/wav")
+		w.Write(wav)
+	}
+}
+
+func speechError(w http.ResponseWriter, r *http.Request, err error) {
+	switch {
+	case r.Context().Err() != nil: // nobody waits for it any more
+	case errors.Is(err, speech.ErrInvalid):
+		http.Error(w, strings.TrimPrefix(err.Error(), speech.ErrInvalid.Error()+": "), http.StatusBadRequest)
+	default:
+		slog.Error("speech", "err", err)
+		http.Error(w, "the speech server does not answer; see the log", http.StatusBadGateway)
 	}
 }
 

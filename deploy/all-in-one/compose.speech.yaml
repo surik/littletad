@@ -1,0 +1,25 @@
+# SPDX-FileCopyrightText: 2026 Yury Gargay
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Speech from text on the page, for those who do not want to record their own
+# voice (README.md, "Speech from text"). Use it with compose.yaml:
+#   deploy/all-in-one/build.sh speech
+#   docker compose -f compose.yaml -f compose.speech.yaml up
+# or SPEECH=1 run-local.sh. It takes about 250 MB of memory while it
+# speaks; without it everything else works.
+services:
+  control:
+    environment:
+      TAD_SPEECH_URL: http://speech:8090
+    networks: [default, speech]
+  speech:
+    image: ${TAD_SPEECH_IMAGE:-tad-speech:demo}
+    restart: unless-stopped
+    environment:
+      TAD_LOG_FORMAT: ${TAD_LOG_FORMAT:-json}
+    mem_limit: 512m
+    networks: [speech]
+
+networks:
+  # no way out: what is spoken stays on this machine
+  speech:
+    internal: true

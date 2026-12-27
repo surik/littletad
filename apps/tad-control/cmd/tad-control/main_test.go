@@ -24,6 +24,7 @@ import (
 	"littletad/tad-control/internal/node"
 	"littletad/tad-control/internal/proto"
 	"littletad/tad-control/internal/sounds"
+	"littletad/tad-control/internal/speech"
 	"littletad/tad-control/internal/voicemail"
 )
 
@@ -716,5 +717,56 @@ func TestScenariosTab(t *testing.T) {
 	s.ScenariosReadOnly = errScenarioNoPassword.Error()
 	if page = draw(); strings.Contains(page, "/api/scenario/delete") || strings.Contains(page, "New scenario…") || !strings.Contains(page, "View…") {
 		t.Error("changes offered without a password")
+	}
+}
+
+func TestSpeech(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/voices" {
+			w.Write([]byte(`[{"id":"de_DE-x","name":"x","language":"Deutsch"}]`))
+			return
+		}
+		w.Write([]byte("RIFF"))
+	}))
+	c, err := speech.New(srv.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ask := func(c *speech.Client, method, body, site string) (int, string) {
+		r := httptest.NewRequest(method, "/api/speech", strings.NewReader(body))
+		r.Header.Set("Sec-Fetch-Site", site)
+		w := httptest.NewRecorder()
+		speak(c)(w, r)
+		return w.Code, strings.TrimSpace(w.Body.String())
+	}
+	const hello = `{"text":"Hallo","voice":"de_DE-x"}`
+	if code, body := ask(c, "GET", "", "same-origin"); code != 200 || !strings.Contains(body, `"name":"x"`) || !strings.Contains(body, `"max_text":2000`) {
+		t.Error("voices:", code, body)
+	}
+	if code, body := ask(c, "POST", hello, "same-origin"); code != 200 || body != "RIFF" {
+		t.Error("speak:", code, body)
+	}
+	if code, _ := ask(c, "POST", hello, "cross-site"); code != 403 {
+		t.Error("from another site:", code)
+	}
+	if code, body := ask(c, "POST", `{"text":""}`, "same-origin"); code != 400 || body != "enter the text first" {
+		t.Error("no text:", code, body)
+	}
+	if code, _ := ask(nil, "GET", "", "same-origin"); code != 404 {
+		t.Error("without a speech server:", code)
+	}
+	srv.Close()
+	if code, body := ask(c, "POST", hello, "same-origin"); code != 502 || strings.Contains(body, "127.0.0.1") {
+		t.Error("the server is gone:", code, body)
+	}
+
+	for _, has := range []bool{false, true} {
+		var b strings.Builder
+		if err := statusPage.ExecuteTemplate(&b, "page", status{Speech: has}); err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(b.String(), "From text") != has {
+			t.Error("From text on the page, with a speech server:", has)
+		}
 	}
 }

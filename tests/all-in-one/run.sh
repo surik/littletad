@@ -9,6 +9,7 @@
 #   tests/all-in-one/run.sh            # build the images and test them
 #   SKIP_NODE_BUILD=1 tests/all-in-one/run.sh   # reuse tad-node:dev
 #   SKIP_BUILD=1 tests/all-in-one/run.sh
+#   SPEECH=1 tests/all-in-one/run.sh   # with the speech server, and its test
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 root="$(cd "$here/../.." && pwd)"
@@ -16,7 +17,9 @@ dir="$root/deploy/all-in-one"
 project="tad-aio-$$"
 
 if docker compose version >/dev/null 2>&1; then compose=(docker compose); else compose=(docker-compose); fi
-c() { "${compose[@]}" -p "$project" -f "$dir/compose.yaml" -f "$dir/compose.test.yaml" "$@"; }
+files=(-f "$dir/compose.yaml" -f "$dir/compose.test.yaml")
+if [ -n "${SPEECH:-}" ]; then files+=(-f "$dir/compose.speech.yaml"); fi
+c() { "${compose[@]}" -p "$project" "${files[@]}" "$@"; }
 
 # the accounts file and its scenarios, for the control plane (another user) to change
 export AIO_DATA="$(mktemp -d "${TMPDIR:-/tmp}/tad-aio.XXXXXX")"
@@ -38,6 +41,7 @@ trap cleanup EXIT
 
 if [ -z "${SKIP_BUILD:-}" ]; then
   QUIET=1 "$dir/build.sh" >/dev/null
+  if [ -n "${SPEECH:-}" ]; then QUIET=1 "$dir/build.sh" speech >/dev/null; fi
 fi
 docker build -q -t tad-tests "$root/tests/sip" >/dev/null
 export WEB_PASSWORD="aio-$$-$RANDOM"
@@ -49,7 +53,7 @@ for _ in $(seq 50); do
 done
 
 docker run --rm --network "${project}_default" -e TAD_HOST=caddy -e WEB_PASSWORD="$WEB_PASSWORD" \
-  -e PYTHONDONTWRITEBYTECODE=1 \
+  -e SPEECH="${SPEECH:-}" -e PYTHONDONTWRITEBYTECODE=1 \
   -e PYTEST_ADDOPTS="-p no:cacheprovider" \
   -v "$root/tests/sip/lib:/tests/lib:ro" -v "$here:/tests/aio:ro" -w /tests \
   tad-tests python -m pytest -c /dev/null --rootdir /tests -q aio "$@"
@@ -83,7 +87,7 @@ def is_object(line):
         o = json.loads(line)
     except ValueError:
         return False
-    if not isinstance(o, dict) or o.get("app") not in ("node", "control", "caddy"):
+    if not isinstance(o, dict) or o.get("app") not in ("node", "control", "caddy", "speech"):
         return False
     apps.add(o["app"])
     return True

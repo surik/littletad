@@ -195,23 +195,24 @@
     .small-form button.primary { background: var(--acc); color: #fff; border-color: var(--acc); }
     .small-form audio { display: block; width: 100%; height: 2.4rem; margin: 0 0 .7rem; }
     .small-form [hidden] { display: none; }
-    .small-form .rec { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .7rem; margin: 0 0 .7rem; }
+    .small-form .rec:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .7rem; margin: 0 0 .7rem; }
     .small-form p.muted { margin: 0 0 .7rem; font-size: 13px; }
     .small-form button.on { background: var(--dan); color: #fff; border-color: var(--dan); }
 
-    /* a SIP account, and mail: the provider on top, then two fields in a row */
-    dialog:is(#account, #mail, #scenario) { width: min(30rem, 94vw); }
-    :is(#account, #mail, #scenario) .pick:not([hidden]) { display: flex; flex-wrap: wrap; gap: .4rem; margin: 0 0 .7rem; padding: 0; border: 0; }
-    :is(#account, #mail, #scenario) .pick label { margin: 0; padding: .25rem .8rem; border: 1px solid var(--line); border-radius: 6px; color: var(--t); cursor: pointer; }
-    :is(#account, #mail, #scenario) .pick label:has(:checked) { color: var(--acc); background: var(--accbg); border-color: var(--acc); }
-    :is(#account, #mail, #scenario) .pick label:has(:focus-visible) { outline: 2px solid var(--acc); outline-offset: 1px; }
-    :is(#account, #mail, #scenario) .pick input { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; opacity: 0; pointer-events: none; }
-    :is(#account, #mail, #scenario) .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 .9rem; }
-    :is(#account, #mail, #scenario) :is(input, select) { height: 2.4rem; }
-    :is(#account, #mail, #scenario) .grid .hint { grid-column: 1 / -1; }
-    :is(#account, #mail, #scenario) .rest { border-top: 1px solid var(--line); padding-top: .7rem; }
-    @media (max-width: 30rem) { :is(#account, #mail, #scenario) .grid { grid-template-columns: minmax(0, 1fr); } }
+    /* a choice on top, then fields, two in a row where they are short */
+    dialog:is(#account, #mail, #scenario, #sound) { width: min(30rem, 94vw); }
+    :is(#account, #mail, #scenario, #sound) .pick:not([hidden]) { display: flex; flex-wrap: wrap; gap: .4rem; margin: 0 0 .7rem; padding: 0; border: 0; }
+    :is(#account, #mail, #scenario, #sound) .pick label { margin: 0; padding: .25rem .8rem; border: 1px solid var(--line); border-radius: 6px; color: var(--t); cursor: pointer; }
+    :is(#account, #mail, #scenario, #sound) .pick label:has(:checked) { color: var(--acc); background: var(--accbg); border-color: var(--acc); }
+    :is(#account, #mail, #scenario, #sound) .pick label:has(:focus-visible) { outline: 2px solid var(--acc); outline-offset: 1px; }
+    :is(#account, #mail, #scenario, #sound) .pick input { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; opacity: 0; pointer-events: none; }
+    :is(#account, #mail, #scenario, #sound) .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 .9rem; }
+    :is(#account, #mail, #scenario, #sound) :is(input, select) { height: 2.4rem; }
+    :is(#account, #mail, #scenario, #sound) .grid .hint { grid-column: 1 / -1; }
+    :is(#account, #mail, #scenario, #sound) .rest { border-top: 1px solid var(--line); padding-top: .7rem; }
+    @media (max-width: 30rem) { :is(#account, #mail, #scenario, #sound) .grid { grid-template-columns: minmax(0, 1fr); } }
 
+    #sound textarea { display: block; width: 100%; box-sizing: border-box; margin-top: .2rem; padding: .4rem .5rem; font: inherit; font-size: 14px; color: var(--t); background: var(--card); border: 1px solid var(--line); border-radius: 6px; resize: vertical; }
     .small-form .ok { color: var(--ok); margin: 0 0 .7rem; font-size: 13px; }
     .small-form .btns .sp { flex: 1; }
     #mail .btns { flex-wrap: wrap; }
@@ -310,12 +311,35 @@
       <p id="so-uses" class="muted"></p>
       <label id="so-namebox">Name, as scenarios have it
         <input id="so-name" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="greeting.wav"></label>
-      <div class="rec">
+      <fieldset class="pick" aria-label="Where from">
+        <label><input type="radio" name="sofrom" value="rec">Record</label>
+        <label><input type="radio" name="sofrom" value="file">From a file</label>
+        {{if .Speech}}<label><input type="radio" name="sofrom" value="text">From text</label>{{end}}
+      </fieldset>
+      <div id="so-byrec" class="rec">
         <button type="button" id="so-rec">Record</button>
         <span id="so-recnote" class="muted small"></span>
       </div>
-      <label>or a sound file
+      <label id="so-byfile">A sound file
         <input id="so-file" type="file" accept="audio/*"></label>
+      <div id="so-bytext">
+        <label>Text
+          <textarea id="so-text" rows="4"></textarea></label>
+        <div class="grid">
+          <label>Voice
+            <select id="so-voice"></select></label>
+          <label>Pace
+            <select id="so-pace">
+              <option value="0.85">Slower</option>
+              <option value="1" selected>Normal</option>
+              <option value="1.15">Faster</option>
+            </select></label>
+        </div>
+        <div class="rec">
+          <button type="button" id="so-speak">Speak</button>
+          <span id="so-speaknote" class="muted small" role="status"></span>
+        </div>
+      </div>
       <audio id="so-audio" controls hidden></audio>
       <p id="so-err" class="err" role="alert" hidden></p>
       <div class="btns">
@@ -732,6 +756,81 @@
         });
     }
 
+    // From text: the speech server says it, and it is a file like any other
+    var soText = document.getElementById('so-text');
+    var soVoice = document.getElementById('so-voice');
+    var soPace = document.getElementById('so-pace');
+    var soSpeak = document.getElementById('so-speak');
+    var soSpeakNote = document.getElementById('so-speaknote');
+    var speaking = null;
+
+    function speakStop() {
+      if (speaking) speaking.abort();
+      speaking = null;
+      soSpeak.textContent = 'Speak';
+      soSpeakNote.textContent = '';
+    }
+
+    function voices() {
+      if (soVoice.options.length) return;
+      fetch('/api/speech')
+        .then(function (r) {
+          if (!r.ok) return r.text().then(function (t) { throw new Error(t.trim() || r.statusText); });
+          return r.json();
+        })
+        .then(function (d) {
+          if (soVoice.options.length) return;
+          soText.maxLength = d.max_text;
+          d.voices.forEach(function (v) { soVoice.add(new Option(v.language + ': ' + v.name, v.id)); });
+          // the one used last, or one that speaks the browser's language
+          var last = null;
+          try { last = localStorage.getItem('voice'); } catch (e) {}
+          var lang = navigator.language.slice(0, 2);
+          var v = d.voices.find(function (v) { return v.id === last; })
+            || d.voices.find(function (v) { return v.id.slice(0, 2) === lang; });
+          if (v) soVoice.value = v.id;
+        })
+        .catch(function (err) { if (soFrom() === 'text') soError(err.name === 'TypeError' ? 'request failed' : err.message); });
+    }
+
+    function speakStart() {
+      if (!soText.value.trim()) { soError('Enter the text first.'); soText.focus(); return; }
+      if (!soVoice.value) { soError(''); voices(); return; }
+      var turn = ++soTurn, stop = speaking = new AbortController();
+      soSet(null);
+      soError('');
+      soSpeak.textContent = 'Stop';
+      soSpeakNote.textContent = 'speaking, a long text takes a while';
+      try { localStorage.setItem('voice', soVoice.value); } catch (e) {}
+      fetch('/api/speech', {method: 'POST', signal: stop.signal,
+        body: JSON.stringify({text: soText.value, voice: soVoice.value, pace: +soPace.value})})
+        .then(function (r) {
+          if (!r.ok) return r.text().then(function (t) { throw new Error(t.trim() || r.statusText); });
+          return r.blob();
+        })
+        .then(function (b) { if (turn === soTurn) soTake(b, false); })
+        .catch(function (err) {
+          if (turn === soTurn && err.name !== 'AbortError') soError(err.name === 'TypeError' ? 'request failed' : err.message);
+        })
+        .then(function () { if (speaking === stop) speakStop(); });
+    }
+
+    function soFrom() { return document.querySelector('[name=sofrom]:checked').value; }
+
+    // another way: what the one before has made is gone
+    function soWay(way) {
+      document.querySelector('[name=sofrom][value=' + way + ']').checked = true;
+      ['rec', 'file', 'text'].forEach(function (w) { document.getElementById('so-by' + w).hidden = w !== way; });
+      soTurn++;
+      recStop(false);
+      speakStop();
+      soRec.textContent = 'Record';
+      soFile.value = '';
+      soSet(null);
+      soError('');
+      if (way === 'text') voices();
+    }
+
     function recStop(keep) {
       if (!recorder) return;
       var r = recorder;
@@ -788,26 +887,38 @@
       document.getElementById('so-namebox').hidden = !!name;
       soName.value = name;
       soName.required = !name;
-      soFile.value = '';
-      soRec.textContent = 'Record';
+      soText.value = '';
+      soPace.value = '1';
+      soWay('rec');
       // browsers give the microphone only to pages nobody can have changed on the way
       var can = navigator.mediaDevices && window.MediaRecorder;
       soRec.hidden = !can;
       soNote.textContent = can ? '' : 'Recording works over HTTPS or on localhost only.';
-      soSet(null);
-      soError('');
       busy++;
       so.showModal();
     });
     so.addEventListener('close', function () {
       soTurn++;
       recStop(false);
+      speakStop();
       soSet(null);
       busy--;
       refresh();
     });
     document.getElementById('so-close').addEventListener('click', function () { so.close(); });
     soRec.addEventListener('click', function () { if (recorder) recStop(true); else recStart(); });
+    soSpeak.addEventListener('click', function () { if (speaking) { soTurn++; speakStop(); } else speakStart(); });
+    // what was said is not what the form says any more
+    [soText, soVoice, soPace].forEach(function (el) {
+      el.addEventListener('input', function () {
+        if (speaking) { soTurn++; speakStop(); }
+        if (soWav) { soTurn++; soSet(null); }
+        soError('');
+      });
+    });
+    document.querySelectorAll('[name=sofrom]').forEach(function (b) {
+      b.addEventListener('change', function () { soWay(b.value); });
+    });
     soFile.addEventListener('change', function () {
       var f = soFile.files[0];
       if (!f) return;

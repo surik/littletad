@@ -32,14 +32,14 @@ AUTH = "Basic " + base64.b64encode(
     ("admin:" + os.environ.get("WEB_PASSWORD", "")).encode()).decode()
 
 
-def get(path, auth=AUTH, method="GET", headers=None, data=None):
+def get(path, auth=AUTH, method="GET", headers=None, data=None, timeout=3):
     """(status, body) of a request to the web page."""
     req = urllib.request.Request(f"http://{HOST}:8080{path}", method=method, data=data,
                                  headers=dict(headers or {}))
     if auth:
         req.add_header("Authorization", auth)
     try:
-        with urllib.request.urlopen(req, timeout=3) as r:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
             return r.status, r.read()
     except urllib.error.HTTPError as e:
         return e.code, e.read()
@@ -51,6 +51,11 @@ def status():
     code, body = get("/api/status")
     assert code == 200, code
     return json.loads(body)
+
+
+@pytest.fixture(scope="module", autouse=True)
+def web_page_is_up():
+    assert wait_for(lambda: get("/")[0] == 200, timeout=20)
 
 
 def test_web_page_needs_the_password():
@@ -247,6 +252,41 @@ def test_own_greeting_from_the_page():
     assert get("/api/sound/delete?name=greeting.wav", method="POST")[0] == 200
     assert not greeting()["own"]
     assert not hears("speedport", 700)
+
+
+def test_no_speech_server():
+    """The speech server is optional: without it the page does not offer it."""
+    if os.environ.get("SPEECH"):
+        pytest.skip("this stack has one")
+    assert status()["Speech"] is False
+    assert get("/api/speech")[0] == 404
+    assert b"From text" not in get("/")[1]
+
+
+@pytest.mark.skipif(not os.environ.get("SPEECH"), reason="SPEECH=1 tests it")
+def test_sound_from_text():
+    """Piper says a text in each of its voices, and the nodes play it."""
+    def speak(**form):
+        return get("/api/speech", method="POST", data=json.dumps(form).encode(), timeout=60)
+
+    assert b"From text" in get("/")[1]
+    code, body = get("/api/speech")
+    assert code == 200, body
+    voices = [v["id"] for v in json.loads(body)["voices"]]
+    assert {v[:2] for v in voices} == {"en", "de", "ru"}, voices
+    for v in voices:
+        code, wav = speak(text="Hello. Guten Tag. Привет.", voice=v)
+        assert code == 200, wav[:200]
+        with wave.open(io.BytesIO(wav)) as w:
+            assert w.getnchannels() == 1 and w.getsampwidth() == 2
+            assert w.getnframes() > w.getframerate(), v
+            assert max(abs(x) for x, in struct.iter_unpack("<h", w.readframes(w.getnframes()))) > 3000, v
+    length = lambda b: wave.open(io.BytesIO(b)).getnframes()
+    slow, fast = (speak(text="One, two, three, four, five.", voice=voices[0], pace=p)[1] for p in (0.8, 1.25))
+    assert length(slow) > 1.2 * length(fast)
+    assert speak(text="...", voice=voices[0])[0] == 400
+    assert speak(text="Hello", voice="../voices/x")[0] == 400
+    assert get("/api/speech", auth=None)[0] == 401
 
 
 def test_account_from_the_page():

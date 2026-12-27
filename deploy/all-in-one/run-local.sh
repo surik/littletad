@@ -10,6 +10,7 @@
 #   PUBLIC_ADDR=192.168.1.20 deploy/all-in-one/run-local.sh
 #   SOUNDS=image deploy/all-in-one/run-local.sh   # the espeak-ng prompts of the image
 #   PROMPT_LANG=ru deploy/all-in-one/run-local.sh # prompts in en (default), de or ru
+#   SPEECH=1 deploy/all-in-one/run-local.sh       # sounds from text on the page (Piper)
 #   deploy/all-in-one/run-local.sh logs       # follow the log
 #   deploy/all-in-one/run-local.sh stop
 #
@@ -37,12 +38,13 @@ else
 fi
 
 files=(-f "$here/compose.yaml" -f "$here/compose.local.yaml")
+if [ -n "${SPEECH:-}" ]; then files+=(-f "$here/compose.speech.yaml"); fi
 if [ -f "$local_dir/compose.yaml" ]; then files+=(-f "$local_dir/compose.yaml"); fi
 c() { "${compose[@]}" -p "$project" "${files[@]}" "$@"; }
 
 case "${1:-start}" in
   logs) exec "${compose[@]}" -p "$project" "${files[@]}" logs -f ;;
-  stop) c down >/dev/null 2>&1 || true; echo "stopped"; exit 0 ;;
+  stop) c down --remove-orphans >/dev/null 2>&1 || true; echo "stopped"; exit 0 ;;
   start) ;;
   *) echo "usage: $0 [start|logs|stop]" >&2; exit 2 ;;
 esac
@@ -83,10 +85,14 @@ export TAD_LOG_FORMAT="${TAD_LOG_FORMAT:-text}"
 if [ -z "${SKIP_BUILD:-}" ]; then
   echo "==> building the images"
   QUIET=1 "$here/build.sh" >/dev/null
+  if [ -n "${SPEECH:-}" ]; then
+    echo "==> building the speech image (the first time it downloads 400 MB)"
+    QUIET=1 "$here/build.sh" speech >/dev/null
+  fi
 fi
 prompts="image (espeak-ng)"
-# every service but these two is a node
-nodes="$(c config --services | grep -vxE 'control|caddy' | sort)"
+# every service but these is a node
+nodes="$(c config --services | grep -vxE 'control|caddy|speech' | sort)"
 [ -n "$nodes" ] || { echo "no nodes in the stack" >&2; exit 1; }
 
 # On a Mac the prompts made with `say` (demo/make-sounds.sh) sound better

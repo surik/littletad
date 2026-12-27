@@ -101,6 +101,17 @@ curl -o greeting.wav 'localhost:8080/api/sound?name=greeting.wav'
 curl -X POST 'localhost:8080/api/sound/delete?name=greeting.wav'
 ```
 
+With `-speech URL` (or `TAD_SPEECH_URL`), the address of the
+speech server ([tad-speech](../tad-speech/README.md)), the form for
+a sound also makes one from text. `/api/speech` has the voices, and speaks;
+it saves nothing. A text has 2000 characters at most, `pace` is 0.5 to 2. The
+answer is at 22050 Hz: make it 8 kHz, as above, before you save it:
+
+```bash
+curl localhost:8080/api/speech
+curl -o greeting.wav -d '{"text": "Hello.", "voice": "en_US-ljspeech-medium", "pace": 1}' localhost:8080/api/speech
+```
+
 With a mail server the control plane mails every message with its recording.
 It is set on the page (with `-page-password`, below; the settings are in
 `mail.json` next to the accounts file), or by the environment, which the page

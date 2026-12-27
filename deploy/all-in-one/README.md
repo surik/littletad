@@ -65,6 +65,7 @@ server of theirs.
 |---|---|---|
 | `control` | `tad-control:demo` | the control plane, listening on 8080 inside the stack only; reads `/etc/littletad/accounts.json` ([accounts.json](accounts.json): the demo numbers) |
 | `caddy` | `caddy:2` | the web server in front of the control plane's page ([caddy.sh](caddy.sh)); the only service that publishes the page (8080) |
+| `speech` | `tad-speech:demo` | only with [compose.speech.yaml](compose.speech.yaml): [speech from text](#speech-from-text) |
 | `speedport` | `tad-node:demo` | the media node, its id is the service name: SIP 5060, RTP 4000–4049 (25 calls: a call takes two ports); published on the host under the same numbers |
 
 The nodes start with the basic configuration of the image
@@ -85,6 +86,33 @@ browser reads. Recording needs HTTPS or `localhost`: browsers give no other
 page the microphone. The files are in the volume `sounds`. If a deployment of
 yours fills that folder instead, mount it into the control plane read-only
 (`:ro`): then the page plays the files, but does not change them.
+
+## Speech from text
+
+If you do not want to record your own voice, the page can make a sound from
+text. This is an extra container, off by default:
+
+```bash
+SPEECH=1 deploy/all-in-one/run-local.sh      # with your own accounts, below
+# or with the demo:
+deploy/all-in-one/build.sh speech
+docker compose -f deploy/all-in-one/compose.yaml -f deploy/all-in-one/compose.speech.yaml up
+```
+
+"New sound…" and "Use your own…" then also have "From text": enter it, choose a
+voice and the pace, listen, save. The sound is a file like any other: a call
+does not need the container, and you may stop it once your sounds are made.
+
+The speech is made by [Piper](https://github.com/OHF-Voice/piper1-gpl)
+(GPL-3.0-or-later) on your machine. The container is on a network without a way
+out, so the text stays there. It takes about 250 MB of memory
+while it speaks, next to none otherwise, and 850 MB of disk; the first build
+downloads about 400 MB. On a server too small for it, make the
+sounds at home and upload them there. The image is not published: you build it.
+
+The voices are `ljspeech` and `norman` (English), `thorsten` (German), `denis`
+and `dmitri` (Russian). The recordings they learned from are in the public
+domain, or under CC0 or CC BY 4.0 ([tad-speech](../../apps/tad-speech/README.md)).
 
 ## Published images
 

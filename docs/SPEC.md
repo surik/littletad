@@ -221,6 +221,7 @@ node-driven calls through their events (S19).
 | V4 | A full mailbox takes no more messages: the scenario goes on at `full`. | `test_voicemail::test_full_mailbox` |
 | V5 | A message is a complete WAV file with a JSON note next to it (caller, called number, time, length), and `recording.done` for the control plane. | `test_voicemail::test_greeting_beep_message` |
 | V6 | A sound file saved on the control plane's page is what the next call hears, on every node that shares the sounds directory, without a restart; deleting it brings back the one that came with the node. The page changes nothing in a directory it cannot write. | `all-in-one::test_own_greeting_from_the_page`, `TestSounds`, `sounds.TestReadOnly` |
+| V7 | With the speech server, which is optional, the page makes a sound from text in one of its voices; it is saved like a recording, and calls do not need the server. The text goes nowhere else: the server has no way out of its network. Without it the page does not offer this. | `all-in-one::test_sound_from_text` (`SPEECH=1`), `test_no_speech_server`, `TestSpeech`, `speech.TestSpeak` |
 
 ## 9. Gaps to close
 
