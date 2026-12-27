@@ -145,6 +145,7 @@ def test_answering_machine(node):
         c.hangup()
         m = wait_for(lambda: [m for m in status()["Messages"] or [] if m["node"] == node])
         assert m, status()["Messages"]
+        assert status()["MessagesDays"] == 30
         m = m[0]
         assert m["mailbox"] == "main" and not m["heard"] and m["duration_ms"] > 1500, m
         q = f"node={node}&mailbox=main&id={m['id']}"

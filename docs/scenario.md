@@ -156,7 +156,8 @@ An answering machine: a greeting, a beep, then the caller's message.
 Hanging up ends the message and keeps it. Only the caller is recorded, not
 the greeting nor the beep. The message is a file on the node, with a note of
 who called and when (protocol.md 6.1.1). The control plane's page lists and
-plays the messages if it sees the node's recordings directory.
+plays the messages if it sees the node's recordings directory, and deletes
+old ones if told to (`-messages-days`).
 
 ### `transfer`
 

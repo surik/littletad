@@ -361,3 +361,53 @@ func TestExportBreaksOff(t *testing.T) {
 		t.Error("the client did not notice")
 	}
 }
+
+func TestParseDays(t *testing.T) {
+	for s, want := range map[string]int{"0": 0, "30": 30, "36500": 36500} {
+		if n, err := parseDays(s); err != nil || n != want {
+			t.Errorf("%s: %d, %v", s, n, err)
+		}
+	}
+	for _, s := range []string{"", "-1", "30d", "1.5", "36501", "99999999999999999999"} {
+		if _, err := parseDays(s); err == nil {
+			t.Errorf("%q taken", s)
+		}
+	}
+}
+
+// The page says how long messages are kept, and which go soon.
+func TestMessagesDays(t *testing.T) {
+	left := func(d time.Duration) voicemail.Message {
+		return voicemail.Message{Node: "n", Mailbox: "m", ID: "i", At: time.Now().AddDate(0, 0, -30).Add(d + time.Minute).UnixMilli()}
+	}
+	const day = 24 * time.Hour
+	for _, tc := range []struct {
+		m    voicemail.Message
+		days int
+		want string
+	}{
+		{left(8 * day), 30, ""},
+		{left(6 * day), 30, "deleted in 6 days"},
+		{left(day), 30, "deleted in 1 day"},
+		{left(time.Hour), 30, "deleted within a day"},
+		{left(-time.Hour), 30, "deleted within a day"}, // the next pass takes it
+		{left(time.Hour), 0, ""},
+		{voicemail.Message{}, 30, ""},
+	} {
+		if got := leaves(tc.m, tc.days); got != tc.want {
+			t.Errorf("%v, %d days: %q, want %q", tc.m.Time(), tc.days, got, tc.want)
+		}
+	}
+	for days, want := range map[int]bool{30: true, 0: false} {
+		var b strings.Builder
+		if err := statusPage.ExecuteTemplate(&b, "content", status{Voicemail: true, MessagesDays: days,
+			Messages: []voicemail.Message{left(2 * day)}}); err != nil {
+			t.Fatal(err)
+		}
+		for _, text := range []string{"deleted after 30 days", "deleted in 2 days"} {
+			if strings.Contains(b.String(), text) != want {
+				t.Errorf("%d days: %q on the page: %v", days, text, !want)
+			}
+		}
+	}
+}

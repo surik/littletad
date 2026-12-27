@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 const (
@@ -227,5 +228,57 @@ func TestExportName(t *testing.T) {
 		if got := exportName(m); got != "n1/main/19700101-000000Z_"+want+"_000000000001.wav" {
 			t.Errorf("%q: %s", caller, got)
 		}
+	}
+}
+
+// Old messages go with all their files, heard or not; the others stay, also
+// one that does not say when it was left.
+func TestExpire(t *testing.T) {
+	s, dir := store(t)
+	now := time.Date(2026, 12, 27, 12, 0, 0, 0, time.UTC)
+	const id4 = "01a2942c-0000-7000-8000-000000000004"
+	leave(t, dir, "n1", "main", id1, now.AddDate(0, 0, -30).UnixMilli())
+	leave(t, dir, "n2", "home", id2, now.AddDate(0, 0, -30).Add(time.Second).UnixMilli())
+	leave(t, dir, "n1", "main", id3, 0)
+	leave(t, dir, "n2", "home", id4, now.AddDate(0, 0, -400).UnixMilli())
+	for _, mark := range []func(_, _, _ string) error{s.SetHeard, s.SetMailed} {
+		if err := mark("n1", "main", id1); err != nil {
+			t.Fatal(err)
+		}
+	}
+	gone, err := s.Expire(now, 30)
+	if err != nil || len(gone) != 2 || gone[0].ID != id1 || !gone[0].Heard || gone[1].ID != id4 || gone[1].Heard {
+		t.Fatalf("gone %+v, %v", gone, err)
+	}
+	if l := s.List(); len(l) != 2 || l[0].ID != id2 || l[1].ID != id3 {
+		t.Errorf("left %+v", l)
+	}
+	if f, _ := filepath.Glob(filepath.Join(dir, "*", "voicemail", "*", id1+"*")); len(f) != 0 {
+		t.Errorf("files left: %v", f)
+	}
+	if gone, err := s.Expire(now, 30); err != nil || len(gone) != 0 {
+		t.Errorf("again: %+v, %v", gone, err)
+	}
+	if gone, _ := s.Expire(now.Add(time.Second), 30); len(gone) != 1 || gone[0].ID != id2 {
+		t.Errorf("a second later: %+v", gone)
+	}
+}
+
+// One message that cannot be deleted is listed still, and the others go.
+func TestExpireFails(t *testing.T) {
+	s, dir := store(t)
+	leave(t, dir, "n1", "main", id1, 1000)
+	leave(t, dir, "n1", "main", id2, 2000)
+	wav := filepath.Join(dir, "n1", "voicemail", "main", id2+".wav")
+	if err := os.Remove(wav); err != nil {
+		t.Fatal(err)
+	}
+	put(t, filepath.Join(wav, "x"), "") // a directory with something in it
+	gone, err := s.Expire(time.Now(), 1)
+	if err == nil || len(gone) != 1 || gone[0].ID != id1 {
+		t.Errorf("gone %+v, %v", gone, err)
+	}
+	if l := s.List(); len(l) != 1 || l[0].ID != id2 {
+		t.Errorf("left %+v", l)
 	}
 }

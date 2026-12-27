@@ -85,6 +85,11 @@ It is set by the environment: `TAD_SMTP_SERVER` (`host:port`),
 `tad-control -mail-test` sends a test mail. What has been mailed is marked in
 `DIR` (`<id>.mailed`), so nothing is lost or sent twice over a restart.
 
+Messages stay until they are deleted. With `-messages-days N` (or
+`TAD_MESSAGES_DAYS`) those older than N days are deleted for good, heard or
+not, at the start and then every hour. The page says so, and next to a message
+when it has less than a week left; `/api/status` has N as `MessagesDays`.
+
 The last 20 ended calls are on the page. With `-calls FILE` they are still
 there after a restart: every call that ends is a line of JSON in `FILE` (who
 called which number, when, how long, why it ended). The file has callers'

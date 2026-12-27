@@ -25,6 +25,7 @@ services:
       TAD_MAIL_TO: me@example.org
       TAD_PAGE_URL: https://pbx.example.org
       TZ: Europe/Berlin
+      TAD_MESSAGES_DAYS: "30"
   mail:
     image: tad-tests
     command: ["python", "/mailserver.py"]

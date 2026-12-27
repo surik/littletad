@@ -37,6 +37,9 @@
 // With TAD_SMTP_SERVER and TAD_MAIL_TO every message is mailed too, with its
 // recording (README.md, "Mail"); -mail-test sends a test mail and exits.
 //
+// With -messages-days N (or TAD_MESSAGES_DAYS) messages older than N days are
+// deleted, heard or not.
+//
 // Nodes connect to ws://HOST:8080/v1/node. TAD_CONTROL_TOKENS ("node=token,…")
 // restricts which nodes are accepted; empty accepts any.
 package main
@@ -82,6 +85,7 @@ func main() {
 	recordings := flag.String("recordings", "", "directory the nodes record into, each in a directory named by its id (voicemail)")
 	callsFile := flag.String("calls", "", "file to keep the ended calls in (default: none, they are gone after a restart)")
 	callsDays := flag.Int("calls-days", 90, "days a call stays in the -calls file; 0: for ever")
+	messagesDays := flag.String("messages-days", envOr("TAD_MESSAGES_DAYS", "0"), "days a message is kept, heard or not; 0: until it is deleted by hand (default from TAD_MESSAGES_DAYS)")
 	logFormat := flag.String("log-format", envOr("TAD_LOG_FORMAT", "text"), "log lines: text or json (default from TAD_LOG_FORMAT)")
 	mailTest := flag.Bool("mail-test", false, "send a test mail with the TAD_SMTP_… and TAD_MAIL_… settings and exit")
 	showVersion := flag.Bool("version", false, "print the version and exit")
@@ -120,6 +124,22 @@ func main() {
 		if messages, err = voicemail.Open(*recordings); err != nil {
 			fatal("recordings", err)
 		}
+	}
+
+	keepDays, err := parseDays(*messagesDays)
+	if err == nil && keepDays > 0 && messages == nil {
+		err = errors.New("needs -recordings")
+	}
+	if err != nil {
+		fatal("messages-days", err)
+	}
+	if keepDays > 0 {
+		expire(messages, keepDays)
+		go func() {
+			for range time.Tick(time.Hour) {
+				expire(messages, keepDays)
+			}
+		}()
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -180,6 +200,7 @@ func main() {
 	current := func() status {
 		s := newStatus(reg, messages)
 		s.MailProblem = mailer.Problem()
+		s.MessagesDays = keepDays
 		return s
 	}
 	mux := http.NewServeMux()
@@ -318,6 +339,28 @@ func newMailer(store *voicemail.Store) (*mail.Mailer, error) {
 	}, store, func(m voicemail.Message) string { return callerOf(m).String() })
 }
 
+// maxDays is a hundred years: more is a typing error.
+const maxDays = 36500
+
+func parseDays(s string) (int, error) {
+	n, err := strconv.Atoi(s)
+	if err != nil || n < 0 || n > maxDays {
+		return 0, fmt.Errorf("%q: a number of days, 0 to %d", s, maxDays)
+	}
+	return n, nil
+}
+
+// expire deletes the messages older than days.
+func expire(store *voicemail.Store, days int) {
+	gone, err := store.Expire(time.Now(), days)
+	for _, m := range gone {
+		slog.Info("message deleted, too old", "node", m.Node, "mailbox", m.Mailbox, "message", m.ID, "heard", m.Heard, "days", days)
+	}
+	if err != nil {
+		slog.Error("old messages stay", "err", err)
+	}
+}
+
 // status is what the page shows and /api/status returns.
 type status struct {
 	node.Snapshot
@@ -325,7 +368,9 @@ type status struct {
 	Voicemail   bool   // the control plane has the recordings
 	Messages    []voicemail.Message
 	NewMessages int
-	MailProblem string `json:",omitempty"` // why messages are not mailed
+	// messages are deleted after so many days; 0: they are not
+	MessagesDays int
+	MailProblem  string `json:",omitempty"` // why messages are not mailed
 }
 
 func newStatus(reg *node.Registry, store *voicemail.Store) status {
@@ -336,6 +381,25 @@ func newStatus(reg *node.Registry, store *voicemail.Store) status {
 		}
 	}
 	return s
+}
+
+// leaves says when a message will be deleted, in the last week before.
+func leaves(m voicemail.Message, days int) string {
+	if days == 0 {
+		return ""
+	}
+	at := m.Expires(days)
+	left := time.Until(at)
+	switch n := int(left / (24 * time.Hour)); {
+	case at.IsZero() || n >= 7:
+		return ""
+	case left < 24*time.Hour:
+		return "deleted within a day"
+	case n == 1:
+		return "deleted in 1 day"
+	default:
+		return fmt.Sprintf("deleted in %d days", n)
+	}
 }
 
 // audio serves the recording of a message; with ranges, which browsers
@@ -698,6 +762,7 @@ var statusPage = template.Must(template.New("status").Funcs(template.FuncMap{
 	"party":   partyOf,
 	"caller":  callerOf,
 	"dur":     dur,
+	"leaves":  leaves,
 	"short":   short,
 	"percent": percent,
 	"moment":  func(t time.Time) string { return t.Format("2 Jan 15:04") },

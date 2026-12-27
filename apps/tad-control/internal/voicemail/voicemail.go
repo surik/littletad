@@ -257,6 +257,36 @@ func (s *Store) mark(node, mailbox, id, ext string) error {
 	return f.Close()
 }
 
+// Expires is when a message left at that time is deleted if messages are
+// kept for days. One without a time is kept: the zero time.
+func (m Message) Expires(days int) time.Time {
+	if m.At <= 0 {
+		return time.Time{}
+	}
+	return m.Time().AddDate(0, 0, days)
+}
+
+// Expire deletes the messages older than days, heard or not, and returns
+// them. One that cannot be deleted does not keep the others.
+func (s *Store) Expire(now time.Time, days int) ([]Message, error) {
+	var gone []Message
+	var errs []error
+	for _, m := range s.List() {
+		at := m.Expires(days)
+		if at.IsZero() || now.Before(at) {
+			continue
+		}
+		err := s.Delete(m.Node, m.Mailbox, m.ID)
+		switch {
+		case err == nil:
+			gone = append(gone, m)
+		case !errors.Is(err, fs.ErrNotExist): // else deleted meanwhile
+			errs = append(errs, err)
+		}
+	}
+	return gone, errors.Join(errs...)
+}
+
 // Delete removes a message for good. The .json goes last: if the audio
 // cannot be deleted, the message is still listed.
 func (s *Store) Delete(node, mailbox, id string) error {

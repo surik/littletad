@@ -41,6 +41,8 @@ services:
       TAD_MAIL_TO: ${MAIL_TO:-}
       TAD_PAGE_URL: ${PAGE_URL:-${WEB_DOMAIN:+https://${WEB_DOMAIN:-}}}
       TZ: ${TZ:-}
+      # messages are deleted after so many days, heard or not; 0: never
+      TAD_MESSAGES_DAYS: ${MESSAGES_DAYS:-0}
 
   caddy:
     image: caddy:2

@@ -613,7 +613,7 @@
 
 {{if .Voicemail}}
 <section id="messages">
-<h2>Messages <span class="muted">{{if .Messages}}{{len .Messages}} · {{.NewMessages}} new{{end}}</span>
+<h2>Messages <span class="muted">{{if .Messages}}{{len .Messages}} · {{.NewMessages}} new{{end}}{{with .MessagesDays}} · deleted after {{.}} day{{if ne . 1}}s{{end}}{{end}}</span>
   {{- if .Messages}}<a class="btn" href="/api/messages/export" download title="A zip file with all recordings and a list of them">Download all</a>{{end}}</h2>
 {{with .MailProblem}}<ul class="problems"><li>Messages are not mailed <span class="muted">· {{.}} · will be tried again</span></li></ul>{{end}}
 {{if .Messages}}
@@ -624,7 +624,7 @@
     {{$is := printf "node=%s&mailbox=%s&id=%s" (q .Node) (q .Mailbox) (q .ID)}}
     {{$from := caller .}}
     <tr{{if not .Heard}} class="new"{{end}}>
-      <td class="nowrap"><span class="light"{{if not .Heard}} title="new"{{end}}></span><time data-ms="{{.At}}">{{moment .Time}}</time></td>
+      <td class="nowrap"><span class="light"{{if not .Heard}} title="new"{{end}}></span><time data-ms="{{.At}}">{{moment .Time}}</time>{{with leaves . $.MessagesDays}}<div class="muted small">{{.}}</div>{{end}}</td>
       <td>{{template "party" $from}}</td>
       <td>{{if .Called}}<span class="mono">{{.Called}}</span>{{end}}<div class="muted small">{{.Account}}{{with .Line}} · {{.}}{{end}}</div></td>
       <td class="nowrap">{{dur .Duration}}</td>
