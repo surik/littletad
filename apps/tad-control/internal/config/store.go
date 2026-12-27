@@ -22,7 +22,7 @@ const Mask = "********"
 var ErrReadOnly = errors.New("read-only")
 
 // Store is the accounts file and the scenario files it names, read again
-// after every change made through it. Only files the accounts file names
+// after every change made through it. Only those and the scenarios next to it
 // can be read or written.
 type Store struct {
 	path string
@@ -60,6 +60,8 @@ type Change struct {
 	path string
 	old  []byte
 	f    *File
+
+	Unused bool // a scenario no account has: nothing new for the nodes
 }
 
 // Undo restores the file as it was before the change.
@@ -73,10 +75,10 @@ func (c *Change) Undo() error {
 	return nil
 }
 
-// Scenario returns a scenario file the accounts file names, and whether
+// Scenario returns a scenario file (ScenarioFiles), and whether
 // it cannot be written here (nil when it can).
 func (s *Store) Scenario(path string) ([]byte, error, error) {
-	if !s.names(path) {
+	if !s.names(path) && !s.own(path) {
 		return nil, nil, os.ErrNotExist
 	}
 	b, err := os.ReadFile(path)
@@ -84,12 +86,12 @@ func (s *Store) Scenario(path string) ([]byte, error, error) {
 }
 
 // SetScenario checks a scenario (CheckScenario) and writes it in place of
-// the file at path, which the accounts file must name; then the accounts
-// file is loaded again.
+// the file at path, one of ScenarioFiles; then the accounts file is loaded
+// again.
 func (s *Store) SetScenario(path string, b []byte) (*Change, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if !s.names(path) {
+	if !s.names(path) && !s.own(path) {
 		return nil, os.ErrNotExist
 	}
 	if err := CheckScenario(b); err != nil {
@@ -112,7 +114,7 @@ func (s *Store) SetScenario(path string, b []byte) (*Change, error) {
 		return nil, err
 	}
 	s.set(f)
-	return &Change{s: s, path: path, old: old, f: prev}, nil
+	return &Change{s: s, path: path, old: old, f: prev, Unused: !s.names(path)}, nil
 }
 
 // Node returns the part of the accounts file for node id as written, with

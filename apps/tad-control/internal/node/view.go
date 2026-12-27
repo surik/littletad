@@ -90,12 +90,12 @@ func accountViews(node string, configured []proto.Account, reported []AccountSta
 		}
 		if len(a.Lines) == 0 {
 			v.Lines = []LineView{{Own: a.User, Driver: driverOf(a.Driver, a.Scenario),
-				Scenario: a.ScenarioName, File: a.ScenarioFile, Steps: steps(a.Scenario), Calls: count("")}}
+				Scenario: a.ScenarioName, File: a.ScenarioFile, Steps: Steps(a.Scenario), Calls: count("")}}
 		}
 		for _, l := range a.Lines {
 			v.Lines = append(v.Lines, LineView{Line: l.Line, Numbers: l.Numbers,
 				Prefixes: l.Prefixes, Any: l.Any, Driver: driverOf(l.Driver, l.Scenario),
-				Scenario: l.ScenarioName, File: l.ScenarioFile, Steps: steps(l.Scenario), Calls: count(l.Line)})
+				Scenario: l.ScenarioName, File: l.ScenarioFile, Steps: Steps(l.Scenario), Calls: count(l.Line)})
 		}
 		out = append(out, v)
 	}
@@ -169,11 +169,11 @@ func driverOf(driver string, scenario json.RawMessage) string {
 // maxSteps bounds a scenario summary.
 const maxSteps = 6
 
-// steps summarizes the start of a scenario (docs/scenario.md): from the
+// Steps summarizes the start of a scenario (docs/scenario.md): from the
 // start block along "next" to the first menu, whose keys it lists with
 // where they lead. Answer blocks are left out: every call is answered.
 // Without a menu it lists the blocks on the way.
-func steps(raw json.RawMessage) []FlowStep {
+func Steps(raw json.RawMessage) []FlowStep {
 	if len(raw) == 0 {
 		return nil
 	}
@@ -186,6 +186,8 @@ func steps(raw json.RawMessage) []FlowStep {
 		Name    string   `json:"name"`
 		Next    string   `json:"next"`
 		Options []option `json:"options"`
+		Open    string   `json:"open"`
+		Closed  string   `json:"closed"`
 	}
 	var sc struct {
 		Start  string           `json:"start"`
@@ -216,6 +218,10 @@ func steps(raw json.RawMessage) []FlowStep {
 				}
 				out = append(out, FlowStep{Key: o.Keys, Name: label(o.Next)})
 			}
+			break
+		}
+		if b.Type == "hours" {
+			out = append(out, FlowStep{Name: label(id)}, FlowStep{Key: "open", Name: label(b.Open)}, FlowStep{Key: "closed", Name: label(b.Closed)})
 			break
 		}
 		if b.Type != "answer" {

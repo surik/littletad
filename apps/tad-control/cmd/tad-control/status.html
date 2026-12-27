@@ -74,7 +74,7 @@
     #recent h2 { margin-top: 2.2rem; }
     html[data-tab] section { display: none; scroll-margin-top: 100rem; }
     html[data-tab=calls] :is(#calls, #recent), html[data-tab=messages] #messages, html[data-tab=accounts] #accounts,
-    html[data-tab=sounds] #sounds, html[data-tab=nodes] #nodes { display: block; }
+    html[data-tab=scenarios] #scenarios, html[data-tab=sounds] #sounds, html[data-tab=nodes] #nodes { display: block; }
 
     /* a narrow window: the tabs in a line of their own */
     @media (max-width: 64rem) {
@@ -200,17 +200,17 @@
     .small-form button.on { background: var(--dan); color: #fff; border-color: var(--dan); }
 
     /* a SIP account, and mail: the provider on top, then two fields in a row */
-    dialog:is(#account, #mail) { width: min(30rem, 94vw); }
-    :is(#account, #mail) .pick:not([hidden]) { display: flex; flex-wrap: wrap; gap: .4rem; margin: 0 0 .7rem; padding: 0; border: 0; }
-    :is(#account, #mail) .pick label { margin: 0; padding: .25rem .8rem; border: 1px solid var(--line); border-radius: 6px; color: var(--t); cursor: pointer; }
-    :is(#account, #mail) .pick label:has(:checked) { color: var(--acc); background: var(--accbg); border-color: var(--acc); }
-    :is(#account, #mail) .pick label:has(:focus-visible) { outline: 2px solid var(--acc); outline-offset: 1px; }
-    :is(#account, #mail) .pick input { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; opacity: 0; pointer-events: none; }
-    :is(#account, #mail) .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 .9rem; }
-    :is(#account, #mail) :is(input, select) { height: 2.4rem; }
-    :is(#account, #mail) .grid .hint { grid-column: 1 / -1; }
-    :is(#account, #mail) .rest { border-top: 1px solid var(--line); padding-top: .7rem; }
-    @media (max-width: 30rem) { :is(#account, #mail) .grid { grid-template-columns: minmax(0, 1fr); } }
+    dialog:is(#account, #mail, #scenario) { width: min(30rem, 94vw); }
+    :is(#account, #mail, #scenario) .pick:not([hidden]) { display: flex; flex-wrap: wrap; gap: .4rem; margin: 0 0 .7rem; padding: 0; border: 0; }
+    :is(#account, #mail, #scenario) .pick label { margin: 0; padding: .25rem .8rem; border: 1px solid var(--line); border-radius: 6px; color: var(--t); cursor: pointer; }
+    :is(#account, #mail, #scenario) .pick label:has(:checked) { color: var(--acc); background: var(--accbg); border-color: var(--acc); }
+    :is(#account, #mail, #scenario) .pick label:has(:focus-visible) { outline: 2px solid var(--acc); outline-offset: 1px; }
+    :is(#account, #mail, #scenario) .pick input { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; opacity: 0; pointer-events: none; }
+    :is(#account, #mail, #scenario) .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 .9rem; }
+    :is(#account, #mail, #scenario) :is(input, select) { height: 2.4rem; }
+    :is(#account, #mail, #scenario) .grid .hint { grid-column: 1 / -1; }
+    :is(#account, #mail, #scenario) .rest { border-top: 1px solid var(--line); padding-top: .7rem; }
+    @media (max-width: 30rem) { :is(#account, #mail, #scenario) .grid { grid-template-columns: minmax(0, 1fr); } }
 
     .small-form .ok { color: var(--ok); margin: 0 0 .7rem; font-size: 13px; }
     .small-form .btns .sp { flex: 1; }
@@ -218,13 +218,23 @@
     .small-form :is(input, select):disabled { opacity: 1; background: transparent; }
     .small-form input:disabled::placeholder { opacity: 0; }
 
-    /* sounds on a phone: one under the other, the buttons in view */
+    /* a new scenario: the ready ones, one under the other */
+    #scenario .kinds { margin: 0 0 .7rem; padding: 0; border: 0; }
+    #scenario .kinds label { display: flex; gap: .6rem; margin: 0 0 .4rem; padding: .45rem .7rem; border: 1px solid var(--line); border-radius: 8px; color: var(--t); cursor: pointer; }
+    #scenario .kinds label:has(:checked) { background: var(--accbg); border-color: var(--acc); }
+    #scenario .kinds input { width: auto; height: auto; margin: .2rem 0 0; flex: none; }
+    #scenario .kinds small { display: block; font-size: 12.5px; color: var(--t2); }
+    #scenario .drop { padding: .9rem; margin: 0 0 .7rem; border: 1px dashed var(--t3); border-radius: 8px; }
+    #scenario .drop.over { border-color: var(--acc); background: var(--accbg); }
+    #scenarios td .warn { color: var(--warn); font-size: 13px; }
+
+    /* scenarios and sounds on a phone: one under the other, the buttons in view */
     @media (max-width: 48rem) {
-      #sounds th { display: none; }
-      #sounds tr { display: block; padding: .5rem 0; border-bottom: 1px solid var(--line); }
-      #sounds tr:first-child { padding: 0; }
-      #sounds td { display: block; padding: .1rem 0; border: 0; }
-      #sounds td.acts { text-align: left; padding-top: .35rem; }
+      :is(#scenarios, #sounds) th { display: none; }
+      :is(#scenarios, #sounds) tr { display: block; padding: .5rem 0; border-bottom: 1px solid var(--line); }
+      :is(#scenarios, #sounds) tr:first-child { padding: 0; }
+      :is(#scenarios, #sounds) td { display: block; padding: .1rem 0; border: 0; }
+      :is(#scenarios, #sounds) td.acts { text-align: left; padding-top: .35rem; }
     }
 
     /* voicemail: a light for what nobody has heard yet, as on the machine */
@@ -252,7 +262,7 @@
     // before anything is drawn; an address without a tab is that of the calls
     function setTab() {
       var t = location.hash.slice(1);
-      document.documentElement.dataset.tab = /^(messages|accounts|sounds|nodes)$/.test(t) ? t : 'calls';
+      document.documentElement.dataset.tab = /^(messages|accounts|scenarios|sounds|nodes)$/.test(t) ? t : 'calls';
     }
     setTab();
   </script>
@@ -354,6 +364,44 @@
     </form>
   </dialog>
 
+  <dialog id="scenario" class="small-form">
+    <form id="sc-form" autocomplete="off">
+      <h3>New scenario</h3>
+      <fieldset class="pick" aria-label="Where from">
+        <label><input type="radio" name="from" value="ready">Ready-made</label>
+        <label><input type="radio" name="from" value="file">From a file</label>
+      </fieldset>
+      <fieldset id="sc-ready" class="kinds" aria-label="Ready-made scenario">
+        <label><input type="radio" name="kind" value="voicemail"><span>Answering machine
+          <small>A greeting, then the caller leaves a message</small></span></label>
+        <label><input type="radio" name="kind" value="conference"><span>Conference with a PIN
+          <small>Whoever enters the PIN joins the others</small></span></label>
+        <label><input type="radio" name="kind" value="hours"><span>Opening hours
+          <small>The caller leaves a message; when you are closed, after another greeting</small></span></label>
+        <label><input type="radio" name="kind" value="menu"><span>Menu
+          <small>1 joins the conference, 2 leaves a message</small></span></label>
+      </fieldset>
+      <label id="sc-pinbox">PIN of the conference, 4 to 8 digits
+        <input id="sc-pin" inputmode="numeric" pattern="[0-9]{4,8}" title="4 to 8 digits" maxlength="8" autocomplete="off"></label>
+      <label id="sc-openbox">Open Monday to Friday
+        <input id="sc-open" autocomplete="off" placeholder="09:00-12:00, 13:00-17:00"></label>
+      <p id="sc-hint" class="muted"></p>
+      <div id="sc-filebox" class="drop">
+        <label>A scenario, .json: choose it or drop it here
+          <input id="sc-file" type="file" accept=".json,application/json"></label>
+        <span id="sc-filename" class="muted small"></span>
+      </div>
+      <label>Name
+        <input id="sc-name" required maxlength="60" autocomplete="off"></label>
+      <p class="muted">Nobody gets it until you choose it in an account.</p>
+      <p id="sc-err" class="err" role="alert" hidden></p>
+      <div class="btns">
+        <button type="button" id="sc-close">Close</button>
+        <button type="submit" id="sc-save" class="primary">Add</button>
+      </div>
+    </form>
+  </dialog>
+
   <dialog id="account" class="small-form">
     <form id="ac-form" autocomplete="off">
       <h3 id="ac-title"></h3>
@@ -433,6 +481,7 @@
 
     // the content part again, unless a button is waiting for its answer;
     // folded parts (details with an id) stay as the user left them
+    var built = app.querySelector('[data-build]').dataset.build;
     function refresh() {
       if (busy) return;
       fetch('/?part=1', {cache: 'no-store'})
@@ -441,6 +490,9 @@
           return r.text();
         })
         .then(function (html) {
+          // a newer LittleTAD: this script and these styles are the old one's
+          var now = /data-build="([^"]*)"/.exec(html);
+          if (now && now[1] !== built && !busy && player.hidden) { location.reload(); return; }
           var open = {};
           app.querySelectorAll('details[id]').forEach(function (d) { open[d.id] = d.open; });
           var x = app.querySelector('.tabs').scrollLeft;
@@ -927,6 +979,117 @@
         .then(function () { acSave.disabled = false; });
     });
 
+    // [data-scenario] adds a scenario: a ready-made one, filled in by the
+    // control plane, or a file as it is
+    var sc = document.getElementById('scenario');
+    var scForm = document.getElementById('sc-form');
+    var scDoc = '', scNamed = false, scTurn = 0;
+    var KINDS = {voicemail: 'Answering machine', conference: 'Conference', hours: 'Opening hours', menu: 'Menu'};
+    function sc$(f) { return document.getElementById('sc-' + f); }
+    function scSay(text) {
+      sc$('err').textContent = text || '';
+      sc$('err').hidden = !text;
+    }
+    function scFree(name) {
+      var taken = [], n = 1, out = name;
+      app.querySelectorAll('[data-scname]').forEach(function (e) { taken.push(e.dataset.scname); });
+      while (taken.indexOf(out) >= 0) out = name + ' ' + (++n);
+      return out;
+    }
+    function scDraw() {
+      var file = scForm.elements.from.value === 'file', kind = scForm.elements.kind.value;
+      var pin = !file && (kind === 'conference' || kind === 'menu'), open = !file && kind === 'hours';
+      var zone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+      sc$('ready').hidden = file;
+      sc$('filebox').hidden = !file;
+      sc$('pinbox').hidden = !pin;
+      sc$('openbox').hidden = !open;
+      sc$('pin').required = pin;
+      sc$('pin').disabled = !pin;
+      sc$('open').required = open;
+      var hint = '';
+      if (open) hint = 'Time zone ' + zone + ', as in your browser. The ready announcement says Monday to Friday, nine to five: with other hours, put your own after_hours.wav under Sounds.';
+      else if (pin && sc$('pin').value.length > 4) hint = 'The ready announcement asks for four digits: put your own enter_pin.wav under Sounds.';
+      sc$('hint').textContent = hint;
+      sc$('hint').hidden = !hint;
+      if (!scNamed && !file) sc$('name').value = scFree(KINDS[kind]);
+    }
+    function scTake(f) {
+      var turn = ++scTurn;
+      scSay('');
+      scDoc = '';
+      sc$('filename').textContent = '';
+      if (!f) return;
+      if (f.size > 500000) { scSay('This file is too big for a scenario.'); return; }
+      f.text().then(function (t) {
+        if (turn !== scTurn) return;
+        try { JSON.parse(t.replace(/^\ufeff/, '')); } catch (err) { scSay(f.name + ' is not JSON: ' + err.message); return; }
+        scDoc = t;
+        sc$('filename').textContent = f.name;
+        if (!scNamed) sc$('name').value = f.name.replace(/\.json$/i, '').slice(0, 60);
+      }).catch(function () { if (turn === scTurn) scSay(f.name + ' cannot be read'); });
+    }
+
+    document.addEventListener('click', function (e) {
+      if (!e.target.closest('[data-scenario]')) return;
+      scTurn++;
+      scForm.reset();
+      scForm.elements.from.value = 'ready';
+      scForm.elements.kind.value = 'voicemail';
+      sc$('open').value = '09:00-17:00';
+      sc$('filename').textContent = scDoc = '';
+      sc$('save').disabled = scNamed = false;
+      scSay('');
+      scDraw();
+      busy++;
+      sc.showModal();
+    });
+    scForm.addEventListener('change', function (e) {
+      if (e.target === sc$('file')) { scTake(e.target.files[0]); return; }
+      if (e.target.type !== 'radio') return;
+      scSay('');
+      if (e.target.name === 'from' && !scNamed) sc$('name').value = '';
+      scDraw();
+    });
+    sc$('pin').addEventListener('input', scDraw);
+    sc$('name').addEventListener('input', function () { scNamed = sc$('name').value !== ''; });
+    ['dragover', 'dragleave', 'drop'].forEach(function (ev) {
+      sc$('filebox').addEventListener(ev, function (e) {
+        e.preventDefault();
+        sc$('filebox').classList.toggle('over', ev === 'dragover');
+        if (ev === 'drop') { sc$('file').value = ''; scTake(e.dataTransfer.files[0]); }
+      });
+    });
+    sc.addEventListener('close', function () { busy--; refresh(); });
+    sc$('close').addEventListener('click', function () { sc.close(); });
+    scForm.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var body = {name: sc$('name').value}, kind = scForm.elements.kind.value;
+      if (scForm.elements.from.value === 'file') {
+        if (!scDoc) { if (sc$('err').hidden) scSay('Choose a file first.'); return; }
+        body.document = scDoc;
+      } else {
+        body.kind = kind;
+        if (kind === 'conference' || kind === 'menu') body.pin = sc$('pin').value;
+        if (kind === 'hours') {
+          body.open = sc$('open').value;
+          body.zone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+        }
+      }
+      scSay('');
+      sc$('save').disabled = true;
+      fetch('/api/scenario/add', {method: 'POST', body: JSON.stringify(body)})
+        .then(function (r) {
+          return r.text().then(function (t) {
+            if (!r.ok) { scSay(t.trim() || r.statusText); return; }
+            sc.close();
+            show(t.trim());
+          });
+        })
+        .catch(function () { scSay('request failed'); })
+        .then(function () { sc$('save').disabled = false; });
+    });
+
     // [data-mail] opens the mail settings. They can be tried before they are
     // saved; those of the deployment are shown, and can be tried.
     var ma = document.getElementById('mail');
@@ -1099,10 +1262,11 @@
 {{if .File}}<a class="edit" href="#" data-edit="/api/scenario?file={{q .File}}"
    data-title="Scenario {{.Scenario}}" data-note="{{.File}}.">{{.Scenario}}</a>
 {{- else}}<span class="muted">inline scenario</span>{{end}}
-{{with .Steps}}
-<div class="flow">{{range .}}{{if .Key}}<i>{{.Key}}</i>{{end}}<span>{{.Name}}</span>{{end}}</div>
+{{template "flow" .Steps}}
 {{end}}
-{{end}}
+{{- end}}
+{{define "flow" -}}
+{{with .}}<div class="flow">{{range .}}{{if .Key}}<i>{{.Key}}</i>{{end}}<span>{{.Name}}</span>{{end}}</div>{{end}}
 {{- end}}
 
 
@@ -1112,7 +1276,7 @@
 {{- end}}
 
 {{define "content" -}}
-<span hidden data-title="{{.Calls}} call{{if ne .Calls 1}}s{{end}}, {{len .Rooms}} room{{if ne (len .Rooms) 1}}s{{end}} · LittleTAD"></span>
+<span hidden data-build="{{build}}" data-title="{{.Calls}} call{{if ne .Calls 1}}s{{end}}, {{len .Rooms}} room{{if ne (len .Rooms) 1}}s{{end}} · LittleTAD"></span>
 {{$multi := gt (len .Nodes) 1}}
 
 <header class="top">
@@ -1124,6 +1288,7 @@
     <a href="#calls"{{if .Calls}} class="busy"{{end}}>Calls{{if .Calls}} <b>{{.Calls}}</b>{{end}}</a>
     {{if .Voicemail}}<a href="#messages"{{if .NewMessages}} class="new"{{end}}>Messages{{if .NewMessages}} <b>{{.NewMessages}} new</b>{{end}}</a>{{end}}
     <a href="#accounts"{{if lt .Registered .SIPAccounts}} class="bad"{{end}}>Accounts{{if .SIPAccounts}} <b title="registered">{{.Registered}}/{{.SIPAccounts}}</b>{{end}}</a>
+    <a href="#scenarios">Scenarios</a>
     {{if .SoundFiles}}<a href="#sounds">Sounds</a>{{end}}
     <a href="#nodes"{{if lt .Online (len .Nodes)}} class="bad"{{end}}>Nodes <b title="connected">{{.Online}}/{{len .Nodes}}</b></a>
   </nav>
@@ -1258,7 +1423,7 @@
 {{if .Voicemail}}
 <section id="messages">
 <h2>Messages <span class="muted">{{if .Messages}}{{len .Messages}} · {{.NewMessages}} new · {{end}}{{with .MailTo}}mailed to {{.}}{{else}}not mailed{{end}}{{with .MessagesDays}} · deleted after {{.}} day{{if ne . 1}}s{{end}}{{end}}</span>
-  <button class="btn" data-mail>Mail…</button>{{if .Messages}}<a class="btn" href="/api/messages/export" download title="A zip file with all recordings and a list of them">Download all</a>{{end}}</h2>
+  <button class="btn" data-mail>Mail settings…</button>{{if .Messages}}<a class="btn" href="/api/messages/export" download title="A zip file with all recordings and a list of them">Download all</a>{{end}}</h2>
 {{with .MailProblem}}<ul class="problems"><li>Messages are not mailed <span class="muted">· {{.}} · will be tried again</span></li></ul>{{end}}
 {{if .Messages}}
 <div class="wide">
@@ -1350,6 +1515,34 @@
 {{end}}
 </section>
 
+<section id="scenarios">
+<h2>Scenarios <span class="muted">what callers get{{with .ScenariosReadOnly}} · view only: {{.}}{{end}}</span>
+  {{- if not .ScenariosReadOnly}}<button class="btn" data-scenario>New scenario…</button>{{end}}</h2>
+{{if .Scenarios}}
+<div class="wide">
+  <table>
+    <tr><th>Name</th><th>What happens</th><th>Answers at</th><th></th></tr>
+    {{range .Scenarios}}
+    <tr>
+      <td><span data-scname="{{.Name}}">{{.Name}}</span><div class="mono muted small">{{.Base}}</div></td>
+      <td>{{template "flow" .Steps}}
+        {{if and .Silent $.SoundFiles}}<div class="warn">not among your sounds: {{join .Silent ", "}}</div>{{end}}</td>
+      <td>{{if .Accounts}}{{join .Accounts ", "}}{{else}}<span class="muted">no account yet</span>{{end}}</td>
+      <td class="acts">
+        <button data-edit="/api/scenario?file={{q .File}}" data-title="Scenario {{.Name}}" data-note="{{.File}}.">{{if $.ScenariosReadOnly}}View…{{else}}Edit…{{end}}</button>
+        <a class="btn" href="/api/scenario?file={{.File}}" download="{{.Base}}">Download</a>
+        {{if not (or .Accounts $.ScenariosReadOnly)}}<button class="danger" data-api="/api/scenario/delete?file={{q .File}}"
+                data-confirm="Delete the scenario {{.Name}}?">Delete</button>{{end}}
+      </td>
+    </tr>
+    {{end}}
+  </table>
+</div>
+{{else}}
+<p class="muted">No scenarios next to the accounts file.</p>
+{{end}}
+</section>
+
 {{if .SoundFiles}}
 <section id="sounds">
 <h2>Sounds <span class="muted">what callers hear: yours, or else the file that came with the node{{with .SoundsReadOnly}} · view only: {{.}}{{end}}</span>
@@ -1361,7 +1554,7 @@
     {{range .Sounds}}
     <tr>
       <td><span class="mono"{{if .Own}} data-own="{{.Name}}"{{end}}>{{.Name}}</span>
-        <div class="muted small">{{if .Own}}yours, since <time data-ms="{{.Changed}}">{{moment .ChangedAt}}</time>{{else}}the node’s{{end}}</div></td>
+        <div class="muted small">{{if .Own}}yours, since <time data-ms="{{.Changed}}">{{moment .ChangedAt}}</time>{{else if .Unknown}}not here; perhaps the node has it{{else}}the node’s{{end}}</div></td>
       <td>{{range .Uses}}<div>{{.}}</div>{{else}}<span class="muted">no scenario</span>{{end}}</td>
       <td class="nowrap">{{if .Duration}}{{dur .Duration}}{{end}}</td>
       <td class="acts">

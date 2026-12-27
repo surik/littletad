@@ -17,6 +17,7 @@ import (
 	"io/fs"
 	"os"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"syscall"
@@ -48,6 +49,29 @@ type Sound struct {
 	Changed    int64    `json:"changed,omitempty"` // unix, ms
 	Uses       []string `json:"uses,omitempty"`    // the scenarios' blocks that play it
 	Editable   bool     `json:"editable"`          // a name Save takes
+	Unknown    bool     `json:"unknown,omitempty"` // neither here nor a ready prompt
+}
+
+// Prompts are the ready prompts (demo/make-sounds.sh), which the node image
+// has. What other files a node has is not known here.
+var Prompts = []string{
+	"after_hours.wav", "bot.wav", "bye.wav", "closed.wav", "enter_pin.wav", "greeting.wav", "holiday.wav",
+	"joined.wav", "mailbox_full.wav", "menu.wav", "open.wav", "pin_wrong.wav", "room_full.wav",
+	"short_menu.wav", "thanks.wav", "welcome.wav", "wrong.wav",
+}
+
+// Unknown are those of names that are neither here nor ready prompts.
+func (s *Store) Unknown(names []string) []string {
+	var out []string
+	if s == nil {
+		return nil
+	}
+	for _, n := range names {
+		if _, ok := s.stat(n); !ok && !slices.Contains(Prompts, n) {
+			out = append(out, n)
+		}
+	}
+	return out
 }
 
 // Duration is the length of the file, 0 if it cannot be told.
@@ -108,7 +132,7 @@ func (s *Store) List(uses map[string][]string) []Sound {
 		}
 		snd, ok := s.stat(name) // in a directory of its own, perhaps
 		if !ok {
-			snd = Sound{Name: name, Editable: fileName.MatchString(name)}
+			snd = Sound{Name: name, Editable: fileName.MatchString(name), Unknown: !slices.Contains(Prompts, name)}
 		}
 		snd.Uses = u
 		out = append(out, snd)

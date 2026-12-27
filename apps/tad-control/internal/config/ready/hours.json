@@ -1,0 +1,29 @@
+{
+  "format": 1,
+  "name": "@NAME@",
+  "start": "hours",
+  "blocks": {
+    "hours": {
+      "type": "hours", "name": "Opening hours", "timezone": "@ZONE@",
+      "week": {
+        "mon": "@OPEN@", "tue": "@OPEN@", "wed": "@OPEN@",
+        "thu": "@OPEN@", "fri": "@OPEN@"
+      },
+      "holidays": [],
+      "open": "message", "closed": "after_hours"
+    },
+    "message": {
+      "type": "record", "name": "Greeting, then a message",
+      "prompt": {"files": ["greeting.wav"]},
+      "mailbox": "main", "next": "thanks", "empty": "end", "full": "full"
+    },
+    "after_hours": {
+      "type": "record", "name": "We are closed, then a message",
+      "prompt": {"files": ["after_hours.wav"]},
+      "mailbox": "main", "next": "thanks", "empty": "end", "full": "full"
+    },
+    "thanks": {"type": "message", "name": "Thank you", "files": ["thanks.wav"], "next": "end"},
+    "full": {"type": "message", "name": "Mailbox full", "files": ["mailbox_full.wav"], "next": "end"},
+    "end": {"type": "hangup"}
+  }
+}

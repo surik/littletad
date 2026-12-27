@@ -33,7 +33,7 @@ func TestSounds(t *testing.T) {
 		"joined.wav": {"menu: room"},
 		"hi.wav":     {"account c: m"},
 	}
-	if got := f.Sounds(); !reflect.DeepEqual(got, want) {
+	if got := f.Sounds(nil); !reflect.DeepEqual(got, want) {
 		t.Errorf("%v", got)
 	}
 }

@@ -1,0 +1,19 @@
+{
+  "format": 1,
+  "name": "@NAME@",
+  "start": "pin",
+  "blocks": {
+    "pin": {
+      "type": "input", "name": "PIN entry",
+      "prompt": {"files": ["enter_pin.wav"], "loop": true},
+      "digits": "@DIGITS@", "accept": ["@PIN@"], "next": "room",
+      "invalid": {"files": ["pin_wrong.wav"]},
+      "attempts": 3, "exhausted": "bye",
+      "silence": {"s": 30, "next": "bye"}
+    },
+    "room": {"type": "room", "name": "Conference", "room": "@ROOM@", "announce": ["joined.wav"], "full": "full"},
+    "full": {"type": "message", "name": "Conference full", "files": ["room_full.wav"], "next": "end"},
+    "bye": {"type": "message", "name": "Goodbye", "files": ["bye.wav"], "next": "end"},
+    "end": {"type": "hangup"}
+  }
+}

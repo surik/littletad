@@ -305,6 +305,73 @@ def test_account_from_the_page():
         reg.close()
 
 
+def test_scenario_from_the_page():
+    """Every ready-made scenario is one the node takes, once an account is set
+    to it; the conference lets in who has the PIN. A file is taken as it is,
+    one no account has can be deleted."""
+    reg = Registrar(users={"tester": "right"})
+    ua = UA("speedport", NODES["speedport"])
+    account = "/api/account?node=speedport"
+    form = {"preset": "other", "account": "ready", "user": "tester", "password": "right",
+            "server": f"{ua.ip}:{reg.port}", "number": ""}
+
+    def post(url, form=None):
+        return get(url, method="POST", data=json.dumps(form or {}).encode())
+
+    def scenario(base):
+        return next((s for s in status()["Scenarios"] if s["base"] == base), None)
+
+    try:
+        assert not status().get("ScenariosReadOnly")
+        assert get("/api/scenario/add", auth=None, method="POST", data=b"{}")[0] == 401
+        assert post("/api/scenario/add", {"kind": "conference", "name": "x", "pin": "1"})[0] == 400
+        ready = {"voicemail": {}, "hours": {"open": "09:00-17:00", "zone": "Europe/Berlin"},
+                 "menu": {"pin": "4711"}, "conference": {"pin": "47110"}}
+        url = account
+        for kind, more in ready.items():
+            code, body = post("/api/scenario/add", {"kind": kind, "name": f"Test {kind}", **more})
+            assert code == 200, body
+            s = scenario(f"test-{kind}.json")
+            assert s and s["name"] == f"Test {kind}" and not s.get("accounts") and not s.get("unknown_sounds"), s
+            code, body = post(url, {**form, "scenario": s["base"]})
+            assert code == 200, (kind, body)
+            url = account + "&account=ready"
+            form["password"] = ""    # the one it has
+            assert scenario(s["base"])["accounts"] == ["ready"]
+        assert wait_for(lambda: any(a["ID"] == "ready" and a["State"] == "registered"
+                                    for a in status()["Accounts"]), 10)
+
+        c = ua.call("tester")
+        assert c.invite() == 200
+        time.sleep(0.5)
+        c.rtp.send_rfc4733("11111")
+        assert wait_for(c.rtp.idle)
+        time.sleep(3)    # typed keys count once the caller pauses
+        assert not status()["Rooms"]
+        c.rtp.send_rfc4733("47110")
+        assert wait_for(lambda: [r for r in status()["Rooms"] or [] if r["Name"] == "test-conference"], 10)
+        c.hangup()
+        assert wait_for(lambda: not calls())
+
+        file = '{"start": "a",\n "blocks": {"a": {"type": "message", "files": ["hello.wav"]}}}\n'
+        assert post("/api/scenario/add", {"name": "mine", "document": file})[0] == 200
+        s = scenario("mine.json")
+        assert s["unknown_sounds"] == ["hello.wav"], s
+        assert get("/api/scenario?file=" + s["file"]) == (200, file.encode())
+        assert get("/api/scenario/delete?file=" + s["file"], method="POST")[0] == 200
+        used = scenario("test-conference.json")["file"]
+        assert get("/api/scenario/delete?file=" + used, method="POST")[0] == 400
+
+        assert post("/api/account/delete?node=speedport&account=ready")[0] == 200
+        for kind in ready:
+            file = scenario(f"test-{kind}.json")["file"]
+            assert get("/api/scenario/delete?file=" + file, method="POST")[0] == 200
+        assert not scenario("test-menu.json") and not scenario("mine.json")
+    finally:
+        ua.close()
+        reg.close()
+
+
 def test_pin_conference():
     ua = UA("speedport", NODES["speedport"])
     try:

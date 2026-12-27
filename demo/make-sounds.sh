@@ -47,6 +47,7 @@ prompt() {
 case "$lang" in
 en)
   prompt menu      3 "LittleTAD demo. Press 1 to talk to the operator. Press 2 to join the conference. Press 3 for our opening hours. Press 4 to leave a message. Press 5 to hear our line after hours. Press 0 to end the call."
+  prompt short_menu 3 "Press 1 to join the conference. Press 2 to leave a message."
   prompt open      0 "We are open now. Our opening hours are Monday to Friday, nine to five."
   prompt closed    0 "We are closed now. Our opening hours are Monday to Friday, nine to five."
   prompt welcome   0 "Hello, and thank you for calling. One moment please, we are connecting you."
@@ -65,6 +66,7 @@ en)
   ;;
 de)
   prompt menu      3 "LittleTAD Demo. Drücken Sie 1, um mit der Zentrale zu sprechen. Drücken Sie 2, um an der Konferenz teilzunehmen. Drücken Sie 3 für unsere Öffnungszeiten. Drücken Sie 4, um eine Nachricht zu hinterlassen. Drücken Sie 5, um unsere Ansage außerhalb der Öffnungszeiten zu hören. Drücken Sie 0, um das Gespräch zu beenden."
+  prompt short_menu 3 "Drücken Sie 1, um an der Konferenz teilzunehmen. Drücken Sie 2, um eine Nachricht zu hinterlassen."
   prompt open      0 "Wir haben gerade geöffnet. Unsere Öffnungszeiten sind Montag bis Freitag von neun bis siebzehn Uhr."
   prompt closed    0 "Wir haben gerade geschlossen. Unsere Öffnungszeiten sind Montag bis Freitag von neun bis siebzehn Uhr."
   prompt welcome   0 "Guten Tag und vielen Dank für Ihren Anruf. Einen Moment bitte, wir verbinden Sie."
@@ -83,6 +85,7 @@ de)
   ;;
 ru)
   prompt menu      3 "Демонстрация LittleTAD. Нажмите 1, чтобы поговорить с оператором. Нажмите 2, чтобы войти в конференцию. Нажмите 3, чтобы узнать часы работы. Нажмите 4, чтобы оставить сообщение. Нажмите 5, чтобы услышать, как линия отвечает в нерабочее время. Нажмите 0, чтобы завершить звонок."
+  prompt short_menu 3 "Нажмите 1, чтобы войти в конференцию. Нажмите 2, чтобы оставить сообщение."
   prompt open      0 "Сейчас мы работаем. Часы работы: с понедельника по пятницу, с девяти до семнадцати."
   prompt closed    0 "Сейчас мы закрыты. Часы работы: с понедельника по пятницу, с девяти до семнадцати."
   prompt welcome   0 "Здравствуйте, спасибо за звонок. Одну минуту, соединяем вас."

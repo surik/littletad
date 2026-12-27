@@ -39,6 +39,14 @@ gets the old one back, and the file is not changed). Passwords show as
 `********`, which keeps them. Files the control plane cannot write (the
 image's own) open for viewing only.
 
+"Scenarios" lists what there is to answer with, and which accounts do. "New
+scenario…" adds a ready-made one (an answering machine, a conference with a PIN
+you choose, opening hours, a menu) or a file of yours, next to the accounts
+file. Callers get it once you choose it in an account. The ready ones play the
+demo's prompts and call nobody: a number to connect to needs `dial_allow`, which
+is set in the accounts file only. Only a scenario that no account has can be
+deleted.
+
 "Add account…" and "Edit…" under Accounts are a form for the same file. For a
 Speedport and easybell it asks only for what they give you. An account with a
 number answers that number and its SIP user name, since some providers send one
@@ -46,8 +54,8 @@ with a call and some the other (at easybell it is a setting,
 "Rufnummernsignalisierung"). Several numbers with a scenario each, and
 `dial_allow`, are not in the form.
 
-SIP accounts can be changed (there and in a node's Config) only if the page has
-a password. A SIP password is never shown, and has to be entered again when the
+SIP accounts (there and in a node's Config) and scenarios can be changed only if
+the page has a password. A SIP password is never shown, and has to be entered again when the
 account's server changes: whoever gets to the page cannot have it sent to a
 server of theirs.
 
@@ -235,7 +243,7 @@ left. Copies in your mailbox are not touched.
 The control plane can send a mail about every message, with the recording,
 through your account at a mail provider.
 
-"Mail…" under Messages on the page sets it up, for Gmail, GMX, iCloud and
+"Mail settings…" under Messages on the page sets it up, for Gmail, GMX, iCloud and
 others, and sends a test mail before anything is saved. The page needs a
 password for that, and the folder of the accounts file has to be writable (as
 with `compose.local.yaml`): the settings are in `mail.json` there, readable for

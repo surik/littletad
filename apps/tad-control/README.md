@@ -139,8 +139,8 @@ node's Config button its part of the accounts file. Save checks the JSON
 (a scenario: a start block, blocks with a type, every `next` naming a
 block; a node: as the accounts file is checked on start), writes the file
 (a new file renamed over the old one) and sends `node.configure` again.
-If a node refuses it, the old file is put back and sent again. Only files
-the accounts file names can be read or written; passwords show as
+If a node refuses it, the old file is put back and sent again. Only scenarios
+the accounts file names or that lie next to it can be read or written; passwords show as
 `********`, and `********` saved back keeps the password. A file that
 cannot be written opens for viewing only.
 
@@ -151,7 +151,24 @@ curl 'localhost:8080/api/node/config?node=ID'
 curl -X POST --data-binary @node.json 'localhost:8080/api/node/config?node=ID'
 ```
 
-SIP accounts are changed only with `-page-password` (or
+Scenarios are listed under `/#scenarios` and as `Scenarios` in `/api/status`. A
+new one is written next to the accounts file, under a file name made of its name
+that is free, and the nodes hear of it once an account is set to it. It is a
+document (`document`, a string, kept as it is) or a ready-made one
+(`internal/config/ready`): `kind` is `voicemail`, `conference` or `menu` (with a
+`pin`), or `hours` (with `open`, Monday to Friday, and `zone`). One that an
+account has cannot be deleted. `unknown_sounds` are files it plays that are
+neither among the owner's nor ready prompts of the demo; the node may still have
+them.
+
+```sh
+curl -X POST -d '{"kind": "conference", "name": "Family", "pin": "PIN"}' 'localhost:8080/api/scenario/add'
+curl -X POST -d '{"kind": "hours", "name": "Shop", "open": "09:00-12:00, 13:00-17:00", "zone": "Europe/Berlin"}' 'localhost:8080/api/scenario/add'
+jq -n --rawfile d mine.json '{name: "Mine", document: $d}' | curl -X POST --data-binary @- 'localhost:8080/api/scenario/add'
+curl -X POST 'localhost:8080/api/scenario/delete?file=/data/mine.json'
+```
+
+Scenarios and SIP accounts are changed only with `-page-password` (or
 `TAD_PAGE_PASSWORD_SET=1`), which says that the proxy in front asks for a
 password: the control plane cannot see that itself. Then the page has a form for
 them, too:

@@ -21,22 +21,22 @@ func TestSteps(t *testing.T) {
 		"info":{"type":"message","name":"Information","next":"main"},
 		"pin":{"type":"input","name":"PIN entry","next":"room"}}}`)
 	want := []FlowStep{{Name: "Main menu"}, {Key: "1", Name: "Information"}, {Key: "3", Name: "PIN entry"}}
-	if got := steps(menu); !reflect.DeepEqual(got, want) {
+	if got := Steps(menu); !reflect.DeepEqual(got, want) {
 		t.Errorf("menu: %+v", got)
 	}
 	conf := json.RawMessage(`{"start":"pin","blocks":{
 		"pin":{"type":"input","name":"PIN entry","next":"room"},
 		"room":{"type":"room","name":"Room"},"end":{"type":"hangup"}}}`)
 	want = []FlowStep{{Name: "PIN entry"}, {Name: "Room"}}
-	if got := steps(conf); !reflect.DeepEqual(got, want) {
+	if got := Steps(conf); !reflect.DeepEqual(got, want) {
 		t.Errorf("conf: %+v", got)
 	}
 	// a loop ends the summary; a block without a name is shown by its id
 	loop := json.RawMessage(`{"start":"a","blocks":{"a":{"type":"message","next":"b"},"b":{"type":"tone","next":"a"}}}`)
-	if got := steps(loop); !reflect.DeepEqual(got, []FlowStep{{Name: "a"}, {Name: "b"}}) {
+	if got := Steps(loop); !reflect.DeepEqual(got, []FlowStep{{Name: "a"}, {Name: "b"}}) {
 		t.Errorf("loop: %+v", got)
 	}
-	if steps(nil) != nil || steps(json.RawMessage(`"x"`)) != nil {
+	if Steps(nil) != nil || Steps(json.RawMessage(`"x"`)) != nil {
 		t.Error("no scenario gives steps")
 	}
 }

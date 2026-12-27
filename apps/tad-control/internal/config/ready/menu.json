@@ -1,0 +1,38 @@
+{
+  "format": 1,
+  "name": "@NAME@",
+  "start": "answer",
+  "blocks": {
+    "answer": {"type": "answer", "ring_s": 1, "next": "main"},
+    "main": {
+      "type": "menu", "name": "Menu",
+      "prompt": {"files": ["short_menu.wav"], "loop": true},
+      "options": [
+        {"keys": "1", "next": "pin"},
+        {"keys": "2", "next": "message"}
+      ],
+      "invalid": {"files": ["wrong.wav"]},
+      "attempts": 5, "exhausted": "bye",
+      "silence": {"s": 60, "next": "bye"}
+    },
+    "pin": {
+      "type": "input", "name": "Conference, with a PIN",
+      "prompt": {"files": ["enter_pin.wav"], "loop": true},
+      "digits": "@DIGITS@", "accept": ["@PIN@"], "next": "room",
+      "invalid": {"files": ["pin_wrong.wav"]},
+      "attempts": 3, "exhausted": "bye",
+      "silence": {"s": 30, "next": "bye"}
+    },
+    "room": {"type": "room", "name": "Conference", "room": "@ROOM@", "announce": ["joined.wav"], "full": "room_full"},
+    "room_full": {"type": "message", "name": "Conference full", "files": ["room_full.wav"], "next": "end"},
+    "message": {
+      "type": "record", "name": "Leave a message",
+      "prompt": {"files": ["greeting.wav"]},
+      "mailbox": "main", "next": "thanks", "empty": "main", "full": "full"
+    },
+    "thanks": {"type": "message", "name": "Thank you", "files": ["thanks.wav"], "next": "end"},
+    "full": {"type": "message", "name": "Mailbox full", "files": ["mailbox_full.wav"], "next": "end"},
+    "bye": {"type": "message", "name": "Goodbye", "files": ["bye.wav"], "next": "end"},
+    "end": {"type": "hangup"}
+  }
+}

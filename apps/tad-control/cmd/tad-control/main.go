@@ -77,6 +77,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"hash/crc32"
 	"html/template"
 	"io"
 	"io/fs"
@@ -225,11 +226,22 @@ func main() {
 		}
 		return store.Writable()
 	}
+	mayScenario := func() error {
+		if !*pagePassword {
+			return errScenarioNoPassword
+		}
+		return store.ScenariosWritable()
+	}
 	current := func() status {
 		s := newStatus(reg, messages)
 		s.MailProblem, s.MailTo = mailing.Problem(), mailing.To()
 		s.MessagesDays = keepDays
-		s.addSounds(ownSounds, store.File())
+		files := store.ScenarioFiles()
+		s.addSounds(ownSounds, store.File().Sounds(files))
+		s.addScenarios(files, ownSounds)
+		if err := mayScenario(); err != nil {
+			s.ScenariosReadOnly = strings.TrimPrefix(err.Error(), "read-only: ")
+		}
 		if err := mayEdit(); err != nil {
 			s.AccountsReadOnly = strings.TrimPrefix(err.Error(), "read-only: ")
 		}
@@ -306,7 +318,20 @@ func main() {
 		return fmt.Sprintf("hung up %d call(s)", done), nil
 	}))
 	mux.HandleFunc("/api/room/invite", action(reg, invite))
-	mux.HandleFunc("/api/scenario", editor(reg, nil,
+	mux.HandleFunc("/api/scenario/add", scenario(mayScenario, func(w http.ResponseWriter, r *http.Request) (string, error) {
+		var n config.NewScenario
+		dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxEdit))
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(&n); err != nil {
+			return "", err
+		}
+		file, err := store.AddScenario(n)
+		return "added as " + file + "; choose it in an account", err
+	}))
+	mux.HandleFunc("/api/scenario/delete", scenario(mayScenario, func(w http.ResponseWriter, r *http.Request) (string, error) {
+		return "deleted", store.DeleteScenario(r.URL.Query().Get("file"))
+	}))
+	mux.HandleFunc("/api/scenario", editor(reg, mayScenario,
 		func(r *http.Request) ([]byte, error, error) { return store.Scenario(r.URL.Query().Get("file")) },
 		func(r *http.Request, b []byte) (*config.Change, string, error) {
 			c, err := store.SetScenario(r.URL.Query().Get("file"), b)
@@ -443,13 +468,28 @@ type status struct {
 	SoundsReadOnly string `json:",omitempty"` // why they cannot be changed here
 	// why SIP accounts cannot be changed here
 	AccountsReadOnly string `json:",omitempty"`
+	// what there is to answer with
+	Scenarios         []scenarioView
+	ScenariosReadOnly string `json:",omitempty"`
 }
 
-func (s *status) addSounds(store *sounds.Store, cfg *config.File) {
+type scenarioView struct {
+	config.ScenarioFile
+	Steps  []node.FlowStep `json:"steps"`
+	Silent []string        `json:"unknown_sounds,omitempty"` // it plays, and nobody may have
+}
+
+func (s *status) addScenarios(files []config.ScenarioFile, own *sounds.Store) {
+	for _, f := range files {
+		s.Scenarios = append(s.Scenarios, scenarioView{f, node.Steps(f.Doc), own.Unknown(f.Sounds())})
+	}
+}
+
+func (s *status) addSounds(store *sounds.Store, uses map[string][]string) {
 	if store == nil {
 		return
 	}
-	s.SoundFiles, s.Sounds = true, store.List(cfg.Sounds())
+	s.SoundFiles, s.Sounds = true, store.List(uses)
 	if err := store.ReadOnly(); err != nil {
 		s.SoundsReadOnly = strings.TrimPrefix(err.Error(), "read-only: ")
 	}
@@ -767,6 +807,11 @@ func saved(w http.ResponseWriter, r *http.Request, reg *node.Registry, c *config
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
+	if c.Unused {
+		slog.Info("api", "path", r.URL.Path, "query", r.URL.RawQuery, "result", "saved")
+		w.Write([]byte("saved; no account answers with it yet\n"))
+		return
+	}
 	ok, refused := reg.Reconfigure(r.Context(), id)
 	if len(refused) > 0 {
 		var msg []string
@@ -792,6 +837,34 @@ func saved(w http.ResponseWriter, r *http.Request, reg *node.Registry, c *config
 }
 
 var errNoPassword = errors.New("the page has no password (WEB_PASSWORD), so SIP accounts cannot be changed on it")
+
+var errScenarioNoPassword = errors.New("the page has no password (WEB_PASSWORD), so scenarios cannot be changed on it")
+
+// scenario is a POST that adds or deletes a scenario file; the nodes have
+// nothing to do with it.
+func scenario(may func() error, f func(http.ResponseWriter, *http.Request) (string, error)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if !mayPost(w, r) {
+			return
+		}
+		if err := may(); err != nil {
+			http.Error(w, err.Error(), http.StatusConflict)
+			return
+		}
+		done, err := f(w, r)
+		switch {
+		case err == nil:
+			slog.Info("api", "path", r.URL.Path, "query", r.URL.RawQuery, "result", done)
+			w.Write([]byte(done + "\n"))
+		case errors.Is(err, os.ErrNotExist):
+			http.Error(w, "no such scenario", http.StatusNotFound)
+		case errors.Is(err, config.ErrReadOnly):
+			http.Error(w, err.Error(), http.StatusConflict)
+		default:
+			http.Error(w, err.Error(), http.StatusBadRequest)
+		}
+	}
+}
 
 // account serves the page's form for a SIP account: GET what is in it and
 // what it offers, POST saves it. Neither shows a password.
@@ -1029,6 +1102,12 @@ func percent(v *float64) string {
 //go:embed status.html
 var statusHTML string
 
+// pageBuild tells this page from that of another build: one that is open while
+// the control plane is replaced loads itself again.
+func pageBuild() string {
+	return fmt.Sprintf("%08x", crc32.ChecksumIEEE([]byte(statusHTML)))
+}
+
 // The project's mark: docs/brand/mark.svg, and the same as a PNG on cream.
 //
 //go:embed favicon.svg
@@ -1048,6 +1127,7 @@ func icon(contentType string, data []byte) http.HandlerFunc {
 
 // statusPage is the page and its refreshed part (status.html).
 var statusPage = template.Must(template.New("status").Funcs(template.FuncMap{
+	"build":   pageBuild,
 	"since":   since,
 	"party":   partyOf,
 	"caller":  callerOf,

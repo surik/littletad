@@ -650,3 +650,71 @@ func TestMailSettings(t *testing.T) {
 		t.Error("the page does not say who gets the mail")
 	}
 }
+
+func TestScenarioAction(t *testing.T) {
+	var may, does error
+	h := scenario(func() error { return may }, func(http.ResponseWriter, *http.Request) (string, error) { return "done", does })
+	do := func(method, origin string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, "http://ctl.test/api/scenario/add", nil)
+		if origin != "" {
+			r.Header.Set("Origin", origin)
+		}
+		w := httptest.NewRecorder()
+		h(w, r)
+		return w
+	}
+	if w := do("POST", ""); w.Code != 200 || w.Body.String() != "done\n" {
+		t.Errorf("%d %q", w.Code, w.Body)
+	}
+	if w := do("GET", ""); w.Code != 405 {
+		t.Errorf("GET: %d", w.Code)
+	}
+	if w := do("POST", "https://evil.example"); w.Code != 403 {
+		t.Errorf("cross-site: %d", w.Code)
+	}
+	does = errors.New("PIN: 4 to 8 digits")
+	if w := do("POST", ""); w.Code != 400 || !strings.Contains(w.Body.String(), "PIN") {
+		t.Errorf("%d %q", w.Code, w.Body)
+	}
+	may = errScenarioNoPassword
+	if w := do("POST", ""); w.Code != 409 || !strings.Contains(w.Body.String(), "WEB_PASSWORD") {
+		t.Errorf("no password: %d %q", w.Code, w.Body)
+	}
+}
+
+func TestScenariosTab(t *testing.T) {
+	var s status
+	s.SoundFiles = true
+	store, err := sounds.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.addScenarios([]config.ScenarioFile{
+		{File: "/data/a.json", Name: "Used", Base: "a.json", Accounts: []string{"home"}, Doc: []byte(`{"start":"a","blocks":{"a":{"type":"message","name":"Hello","files":["bye.wav"]}}}`)},
+		{File: "/data/b.json", Name: "<b>Spare", Base: "b.json", Doc: []byte(`{"start":"a","blocks":{"a":{"type":"message","files":["hello.wav"]}}}`)},
+	}, store)
+	draw := func() string {
+		var b strings.Builder
+		if err := statusPage.ExecuteTemplate(&b, "content", s); err != nil {
+			t.Fatal(err)
+		}
+		return b.String()
+	}
+	page := draw()
+	for _, want := range []string{"New scenario…", "<span>Hello</span>", "not among your sounds: hello.wav", "&lt;b&gt;Spare", "no account yet",
+		`href="/api/scenario?file=%2fdata%2fa.json" download="a.json"`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("no %q", want)
+		}
+	}
+	if !strings.Contains(page, `data-build="`+pageBuild()+`"`) {
+		t.Error("an open page cannot tell that it is another build's")
+	}
+	if n := strings.Count(page, "/api/scenario/delete"); n != 1 {
+		t.Errorf("%d can be deleted, want the unused one", n)
+	}
+	s.ScenariosReadOnly = errScenarioNoPassword.Error()
+	if page = draw(); strings.Contains(page, "/api/scenario/delete") || strings.Contains(page, "New scenario…") || !strings.Contains(page, "View…") {
+		t.Error("changes offered without a password")
+	}
+}

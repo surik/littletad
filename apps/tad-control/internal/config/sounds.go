@@ -11,8 +11,9 @@ import (
 
 // Sounds lists the sound files the scenarios play (docs/scenario.md), each
 // with the blocks that do, as "scenario: block". A name with a variable in it
-// is known only during a call and left out.
-func (f *File) Sounds() map[string][]string {
+// is known only during a call and left out. more are scenarios that no account
+// need have.
+func (f *File) Sounds(more []ScenarioFile) map[string][]string {
 	out := map[string][]string{}
 	add := func(scenario, account string, raw json.RawMessage) {
 		if scenario == "" {
@@ -43,6 +44,9 @@ func (f *File) Sounds() map[string][]string {
 				add(l.ScenarioName, a.Account, l.Scenario)
 			}
 		}
+	}
+	for _, sc := range more {
+		add(strings.TrimSuffix(sc.Base, ".json"), "", sc.Doc)
 	}
 	for _, uses := range out {
 		slices.Sort(uses)
