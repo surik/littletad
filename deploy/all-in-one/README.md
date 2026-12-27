@@ -236,8 +236,8 @@ docker compose -p tad-local -f deploy/all-in-one/compose.yaml exec control tad-c
 ```
 
 Port 465 is TLS from the start, any other one STARTTLS; nothing is sent
-without. Some hosting companies block 25, 465 and 587 (DigitalOcean does):
-take a provider that has 2525 as well.
+without. Some hosting companies block 25, 465 or 587: if the server cannot be
+reached, try its other ports or a provider that has 2525 as well.
 
 Messages from before it was turned on are not mailed. While the mail server
 cannot be reached the page says so, and the mails follow later: tried again
