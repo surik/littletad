@@ -236,7 +236,7 @@ func TestMail(t *testing.T) {
 				t.Fatal(err)
 			}
 			b, _ := io.ReadAll(text)
-			for _, want := range []string{"+4930123", "+4930999", "1:05", "main", "https://pbx.example.org"} {
+			for _, want := range []string{"+4930123", "+4930999", "1:05", "main", "https://pbx.example.org/#messages"} {
 				if !strings.Contains(string(b), want) {
 					t.Errorf("text lacks %s: %s", want, b)
 				}

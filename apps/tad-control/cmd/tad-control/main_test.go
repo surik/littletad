@@ -65,7 +65,7 @@ func TestStatusPage(t *testing.T) {
 	}
 	page := b.String()
 	for _, want := range []string{
-		"<b>1/2</b> nodes", "<b>1/2</b> accounts registered",
+		`class="bad">Nodes <b title="connected">1/2</b>`, `class="bad">Accounts <b title="registered">1/2</b>`,
 		"Node <b>n2</b> is not connected", "Node <b>n1</b> is draining",
 		"SIP account <b>acc-2</b> on node <b>n1</b>: registration failed, 403", "&#43;4930999 do not ring here",
 		`class="acc bad"`, `class="tag ok">registered`, "renews every 600 s", "sip.example.com · node n1",
@@ -127,10 +127,11 @@ func TestStatusPageControls(t *testing.T) {
 	}
 }
 
-// Every link in the top bar leads to a section of the page.
+// Every tab leads to a section of the page, and the page's style and script
+// know it.
 func TestStatusPageSections(t *testing.T) {
 	var b strings.Builder
-	if err := statusPage.ExecuteTemplate(&b, "page", status{Voicemail: true}); err != nil {
+	if err := statusPage.ExecuteTemplate(&b, "page", status{Voicemail: true, SoundFiles: true}); err != nil {
 		t.Fatal(err)
 	}
 	links := regexp.MustCompile(`href="#(\w+)"`).FindAllStringSubmatch(b.String(), -1)
@@ -140,6 +141,9 @@ func TestStatusPageSections(t *testing.T) {
 	for _, l := range links {
 		if !strings.Contains(b.String(), `<section id="`+l[1]+`">`) {
 			t.Errorf("no section %q", l[1])
+		}
+		if !strings.Contains(b.String(), "html[data-tab="+l[1]+"]") {
+			t.Errorf("tab %q shows nothing", l[1])
 		}
 	}
 }
@@ -267,7 +271,7 @@ func TestMessages(t *testing.T) {
 	query := "node=n1&mailbox=home&id=" + id
 	html := "node=n1&amp;mailbox=home&amp;id=" + id
 	page := render(newStatus(reg, store))
-	for _, want := range []string{"<b>1</b> new message<", "&lt;b&gt;&#43;4930123", "&#43;4930999", "1:05",
+	for _, want := range []string{`class="new">Messages <b>1 new</b>`, "&lt;b&gt;&#43;4930123", "&#43;4930999", "1:05",
 		`data-ms="1766325600000"`, `data-play="/api/message/audio?` + html, `data-heard="/api/message/heard?` + html,
 		`href="/api/messages/export"`, `data-api="/api/message/delete?` + html, `<tr class="new">`} {
 		if !strings.Contains(page, want) {

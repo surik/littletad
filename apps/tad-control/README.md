@@ -13,14 +13,21 @@ docker build -t tad-control .
 Its accounts file lists the accounts of each node, by node id (`nodes`; a node
 that is not listed gets none), each with a scenario inline or as a file name
 ([demo/accounts.json](../../demo/accounts.json)).
-The status page updates itself every two seconds. On top it lists what is
-wrong (a failed registration, a node that is not connected or is
-draining). Then comes what happens: rooms and live calls of all nodes, with
-the block each call is in, the messages callers left, and recently ended
-calls. Below is what is set up: each SIP account with a registrar has a card
-with its registration and the numbers, prefixes and catch-all it answers,
-each with its scenario (by file name) and the start of it in words; accounts
-without a registrar are folded away. The nodes are last. Its buttons mute and unmute a participant, remove one from a
+The status page updates itself every two seconds. What is wrong (a failed
+registration, a node that is not connected or is draining) is on top of every
+tab. The tabs, each with an address of its own:
+
+- Calls (`/`): rooms and live calls of all nodes, with the block each call is
+  in, and the calls that ended recently.
+- Messages (`/#messages`): what callers left.
+- Accounts (`/#accounts`): each SIP account with a registrar has a card with its
+  registration and the numbers, prefixes and catch-all it answers, each with
+  its scenario (by file name) and the start of it in words; accounts without a
+  registrar are folded away.
+- Sounds (`/#sounds`): the sound files the scenarios play, and your own ones.
+- Nodes (`/#nodes`).
+
+Its buttons mute and unmute a participant, remove one from a
 room, end a room (every call in it is hung up), call somebody into a room,
 hang up any call and drain a node. The same over HTTP:
 

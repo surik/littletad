@@ -48,30 +48,42 @@
     .mono { font-family: ui-monospace, Menlo, monospace; font-size: 12.5px; }
     .nowrap { white-space: nowrap; }
 
-    /* top bar: the whole system in one line, each number a link to its
-       section; it stays in view */
+    /* top bar: who this is, and the tabs with what counts on each; it stays
+       in view */
     .top {
-      position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem;
-      margin-bottom: 1rem; padding: .7rem 0; background: var(--bg); border-bottom: 1px solid var(--line);
+      position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 0 1.5rem;
+      margin-bottom: 1rem; padding-top: .7rem; background: var(--bg); border-bottom: 1px solid var(--line);
     }
-    .top .sp { flex: 1; }
     .top svg { width: 2rem; height: 2rem; display: block; }
-    .brand { display: flex; align-items: center; gap: .6rem; }
+    .brand { display: flex; align-items: center; gap: .6rem; padding-bottom: .7rem; }
     .brand h1 { line-height: 1.15; }
-    .kpi { display: flex; flex-wrap: wrap; gap: .4rem; }
-    .kpi a { border: 1px solid var(--line); border-radius: 999px; padding: .1rem .7rem; font-size: 13px; background: var(--card); color: inherit; }
-    .kpi a:hover { border-color: var(--t3); }
-    .kpi b { font-weight: 600; }
-    .kpi .bad { color: var(--dan); background: var(--danbg); border-color: transparent; }
+    .links { margin-left: auto; padding-bottom: .7rem; }
+    .tabs { display: flex; align-self: flex-end; gap: .2rem; margin-bottom: -1px; overflow-x: auto; scrollbar-width: none; }
+    .tabs a { padding: .55rem .7rem; border-bottom: 2px solid transparent; color: var(--t2); white-space: nowrap; }
+    .tabs a:hover { color: var(--t); }
+    .tabs a:focus-visible { outline: 2px solid var(--acc); outline-offset: -3px; border-radius: 6px; }
+    .tabs a[aria-current] { color: var(--t); font-weight: 600; border-bottom-color: var(--t); }
+    .tabs b { margin-left: .3rem; padding: .05rem .45rem; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--card); color: var(--t2); }
+    .tabs .busy b { color: var(--acc); background: var(--accbg); }
+    .tabs .bad b { color: var(--dan); background: var(--danbg); }
 
-    /* what happens comes first, what is set up below the line */
-    section { scroll-margin-top: 4.5rem; }
-    .setup { margin-top: 2.5rem; border-top: 1px solid var(--line); }
-    /* the bar takes several lines on a phone: too many to keep in view */
+    /* the tab in the address (#sounds), kept on <html>, where the refresh does
+       not reach it; without the script all sections are there, one after
+       another, and the tabs lead to them */
+    section h2 { margin-top: 1.2rem; }
+    #recent h2 { margin-top: 2.2rem; }
+    html[data-tab] section { display: none; scroll-margin-top: 100rem; }
+    html[data-tab=calls] :is(#calls, #recent), html[data-tab=messages] #messages, html[data-tab=accounts] #accounts,
+    html[data-tab=sounds] #sounds, html[data-tab=nodes] #nodes { display: block; }
+
+    /* a narrow window: the tabs in a line of their own */
+    @media (max-width: 64rem) {
+      .tabs { order: 1; width: 100%; }
+    }
     @media (max-width: 48rem) {
-      main { padding: .5rem 1rem 2rem; }
-      .top { position: static; }
-      section { scroll-margin-top: 0; }
+      main { padding: 0 1rem 2rem; }
+      .links .long { display: none; }
+      .tabs a { padding: .5rem .55rem; }
     }
 
     /* problems: only while something is wrong, always first */
@@ -196,7 +208,7 @@
     tr.new td:nth-child(-n+2) { font-weight: 600; }
     .light { display: inline-block; width: .55rem; height: .55rem; border-radius: 50%; margin-right: .4rem; background: transparent; }
     tr.new .light { background: #e4572e; }
-    .kpi .new b { color: #e4572e; }
+    .tabs .new b { color: #fff; background: #c8431d; }
 
     /* the player stays while the page refreshes */
     #player {
@@ -213,6 +225,14 @@
     }
     #msg.err { background: var(--dan); }
   </style>
+  <script>
+    // before anything is drawn; an address without a tab is that of the calls
+    function setTab() {
+      var t = location.hash.slice(1);
+      document.documentElement.dataset.tab = /^(messages|accounts|sounds|nodes)$/.test(t) ? t : 'calls';
+    }
+    setTab();
+  </script>
 </head>
 <body>
   <main id="app">{{template "content" .}}</main>
@@ -294,6 +314,28 @@
     }
     localTimes();
 
+    // the current tab, in the bar that has just been drawn
+    function markTab() {
+      var root = document.documentElement;
+      if (!app.querySelector('.tabs a[href="#' + root.dataset.tab + '"]')) root.dataset.tab = 'calls';
+      app.querySelectorAll('.tabs a').forEach(function (a) {
+        if (a.hash === '#' + root.dataset.tab) a.setAttribute('aria-current', 'page');
+        else a.removeAttribute('aria-current');
+      });
+    }
+    function showTab() {
+      var bar = app.querySelector('.tabs'), a = bar.querySelector('[aria-current]');
+      bar.scrollLeft = a.offsetLeft - (bar.clientWidth - a.offsetWidth) / 2;     // on a phone
+    }
+    markTab();
+    showTab();
+    window.addEventListener('hashchange', function () {
+      setTab();
+      markTab();
+      showTab();
+      scrollTo(0, 0);
+    });
+
     // the content part again, unless a button is waiting for its answer;
     // folded parts (details with an id) stay as the user left them
     function refresh() {
@@ -306,8 +348,13 @@
         .then(function (html) {
           var open = {};
           app.querySelectorAll('details[id]').forEach(function (d) { open[d.id] = d.open; });
+          var x = app.querySelector('.tabs').scrollLeft;
+          var at = document.activeElement, on = at && at.closest('.tabs a') ? at.hash : '';
           app.innerHTML = html;
           localTimes();
+          markTab();
+          app.querySelector('.tabs').scrollLeft = x;
+          if (on) app.querySelector('.tabs a[href="' + on + '"]').focus({preventScroll: true});
           app.querySelectorAll('details[id]').forEach(function (d) {
             if (d.id in open) d.open = open[d.id];
           });
@@ -703,17 +750,14 @@
     {{mark}}
     <div><h1>LittleTAD</h1><div class="muted small">control plane {{.Version}}</div></div>
   </div>
-  <nav class="kpi" aria-label="Sections">
-    <a href="#live"><b>{{.Calls}}</b> call{{if ne .Calls 1}}s{{end}}</a>
-    <a href="#live"><b>{{len .Rooms}}</b> room{{if ne (len .Rooms) 1}}s{{end}}</a>
-    {{if .Voicemail}}<a href="#messages"{{if .NewMessages}} class="new"{{end}}><b>{{.NewMessages}}</b> new message{{if ne .NewMessages 1}}s{{end}}</a>{{end}}
-    <a href="#recent">Recent</a>
-    <a href="#accounts"{{if lt .Registered .SIPAccounts}} class="bad"{{end}}>{{if .SIPAccounts}}<b>{{.Registered}}/{{.SIPAccounts}}</b> accounts registered{{else}}Accounts{{end}}</a>
+  <nav class="tabs" aria-label="Sections">
+    <a href="#calls"{{if .Calls}} class="busy"{{end}}>Calls{{if .Calls}} <b>{{.Calls}}</b>{{end}}</a>
+    {{if .Voicemail}}<a href="#messages"{{if .NewMessages}} class="new"{{end}}>Messages{{if .NewMessages}} <b>{{.NewMessages}} new</b>{{end}}</a>{{end}}
+    <a href="#accounts"{{if lt .Registered .SIPAccounts}} class="bad"{{end}}>Accounts{{if .SIPAccounts}} <b title="registered">{{.Registered}}/{{.SIPAccounts}}</b>{{end}}</a>
     {{if .SoundFiles}}<a href="#sounds">Sounds</a>{{end}}
-    <a href="#nodes"{{if lt .Online (len .Nodes)}} class="bad"{{end}}><b>{{.Online}}/{{len .Nodes}}</b> nodes</a>
+    <a href="#nodes"{{if lt .Online (len .Nodes)}} class="bad"{{end}}>Nodes <b title="connected">{{.Online}}/{{len .Nodes}}</b></a>
   </nav>
-  <div class="sp"></div>
-  <span class="muted small">updated every 2 s · <a href="/api/status">JSON</a> · <a href="https://github.com/surik/littletad" target="_blank" rel="noreferrer">GitHub</a></span>
+  <span class="links muted small"><span class="long">updated every 2 s · </span><a href="/api/status">JSON</a> · <a href="https://github.com/surik/littletad" target="_blank" rel="noreferrer">GitHub</a></span>
 </header>
 
 {{with .Problems}}
@@ -731,7 +775,7 @@
 </ul>
 {{end}}
 
-<section id="live">
+<section id="calls">
 <h2>Live <span class="muted">rooms, and the calls outside them</span></h2>
 {{if .Rooms}}
 <div class="rooms">
@@ -817,6 +861,30 @@
 {{end}}
 </section>
 
+<section id="recent">
+<h2>Recently ended</h2>
+{{if .Recent}}
+<div class="wide">
+  <table>
+    <tr><th>Ended</th><th>From</th><th>Called</th><th>Talk</th><th>Last room</th><th>Reason</th>{{if $multi}}<th>Node</th>{{end}}</tr>
+    {{range .Recent}}
+    <tr>
+      <td class="nowrap"><time data-ms="{{.Ended.UnixMilli}}">{{moment .Ended}}</time></td>
+      <td>{{template "party" party .From}}{{if .Outgoing}}<div class="muted small">called by us</div>{{end}}</td>
+      <td>{{if .Called}}<span class="mono">{{.Called}}</span>{{end}}<div class="muted small">{{.Account}}{{with .Line}} · {{.}}{{end}}</div></td>
+      <td>{{if .Talk}}{{dur .Talk}}{{else}}<span class="muted">not answered</span>{{end}}</td>
+      <td>{{.LastRoom}}</td>
+      <td>{{reason .Reason .Outgoing}}{{if .Code}} <span class="muted">{{.Code}}</span>{{end}}</td>
+      {{if $multi}}<td class="mono">{{.Node}}</td>{{end}}
+    </tr>
+    {{end}}
+  </table>
+</div>
+{{else}}
+<p class="muted">None yet.</p>
+{{end}}
+</section>
+
 {{if .Voicemail}}
 <section id="messages">
 <h2>Messages <span class="muted">{{if .Messages}}{{len .Messages}} · {{.NewMessages}} new{{end}}{{with .MessagesDays}} · deleted after {{.}} day{{if ne . 1}}s{{end}}{{end}}</span>
@@ -852,31 +920,6 @@
 </section>
 {{end}}
 
-<section id="recent">
-<h2>Recently ended</h2>
-{{if .Recent}}
-<div class="wide">
-  <table>
-    <tr><th>Ended</th><th>From</th><th>Called</th><th>Talk</th><th>Last room</th><th>Reason</th>{{if $multi}}<th>Node</th>{{end}}</tr>
-    {{range .Recent}}
-    <tr>
-      <td class="nowrap"><time data-ms="{{.Ended.UnixMilli}}">{{moment .Ended}}</time></td>
-      <td>{{template "party" party .From}}{{if .Outgoing}}<div class="muted small">called by us</div>{{end}}</td>
-      <td>{{if .Called}}<span class="mono">{{.Called}}</span>{{end}}<div class="muted small">{{.Account}}{{with .Line}} · {{.}}{{end}}</div></td>
-      <td>{{if .Talk}}{{dur .Talk}}{{else}}<span class="muted">not answered</span>{{end}}</td>
-      <td>{{.LastRoom}}</td>
-      <td>{{reason .Reason .Outgoing}}{{if .Code}} <span class="muted">{{.Code}}</span>{{end}}</td>
-      {{if $multi}}<td class="mono">{{.Node}}</td>{{end}}
-    </tr>
-    {{end}}
-  </table>
-</div>
-{{else}}
-<p class="muted">None yet.</p>
-{{end}}
-</section>
-
-<div class="setup">
 <section id="accounts">
 <h2>SIP accounts <span class="muted">and the numbers each one answers</span></h2>
 {{range .Accounts}}{{if not .Local}}
@@ -995,5 +1038,4 @@
 <p class="muted">No nodes connected.</p>
 {{end}}
 </section>
-</div>
 {{- end}}

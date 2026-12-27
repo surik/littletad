@@ -171,7 +171,7 @@ def test_answering_machine(node):
         text, audio = email.message_from_string(sent["mail"]).get_payload()
         assert audio.get_payload(decode=True) == wav
         text = text.get_payload(decode=True).decode()
-        assert "https://pbx.example.org" in text and (" CET" in text or " CEST" in text), text
+        assert "https://pbx.example.org/#messages" in text and (" CET" in text or " CEST" in text), text
         assert not status().get("MailProblem")
         assert get(f"/api/message/heard?{q}", method="POST")[0] == 200
         assert [x["heard"] for x in status()["Messages"]] == [True]

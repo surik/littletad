@@ -311,7 +311,7 @@ func (m *Mailer) compose(v voicemail.Message, to []string) ([]byte, error) {
 		audio = nil
 	}
 	if m.cfg.Page != "" {
-		fmt.Fprintf(&t, "\n%s\n", m.cfg.Page)
+		fmt.Fprintf(&t, "\n%s/#messages\n", strings.TrimRight(m.cfg.Page, "/"))
 	}
 	return m.build(to, v.ID, time.Now(), "Message from "+who+", "+length, t.String(),
 		audio, "message-"+at.Format("20060102-150405")+".wav")
