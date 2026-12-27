@@ -39,7 +39,7 @@ services:
       TAD_SMTP_TLS: ${SMTP_TLS:-on}
       TAD_MAIL_FROM: ${MAIL_FROM:-}
       TAD_MAIL_TO: ${MAIL_TO:-}
-      TAD_PAGE_URL: ${PAGE_URL:-${WEB_DOMAIN:+https://${WEB_DOMAIN}}}
+      TAD_PAGE_URL: ${PAGE_URL:-${WEB_DOMAIN:+https://${WEB_DOMAIN:-}}}
       TZ: ${TZ:-}
 
   caddy:
