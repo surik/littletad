@@ -13,3 +13,5 @@ compile_commands.json
 
 # editor settings
 /.vscode/
+# the settings of an installation tried here
+deploy/one-file/.env

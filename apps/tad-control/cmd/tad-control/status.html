@@ -1605,7 +1605,7 @@
   </table></div>
 </div>
 {{end}}{{end}}
-{{if not .SIPAccounts}}<p class="muted">No SIP accounts with a registrar.</p>{{end}}
+{{if not .SIPAccounts}}<p class="muted">No SIP accounts with a registrar.{{if not .AccountsReadOnly}} Add yours: calls to its number are answered here.{{end}}</p>{{end}}
 
 {{with .Local}}
 <details id="local">

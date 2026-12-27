@@ -35,8 +35,8 @@ apps/tad-node/     media node (C): SIP, RTP, scenarios, rooms; its README has bu
 apps/tad-control/  control plane prototype (Go): accounts with scenarios to nodes, status page
 apps/tad-speech/   optional (Go, with Piper): sounds from text for the page
 docs/              protocol, scenario format, specification, mockups, brand (docs/brand)
-deploy/            how it is run: a compose stack (control plane, nodes, web server)
-tests/             tests that run the built images: SIP/RTP suite, compose stack
+deploy/            how it is run: one file to install it, and a compose stack to develop it
+tests/             tests that run the built images: SIP/RTP suite, compose stack, installation
 .github/           CI: the same checks on every push
 demo/              answering machine, IVR menu and PIN conferences to try by hand
 ```
@@ -48,125 +48,113 @@ in `docs/`; an app's README covers only building and running it.
 
 ## Quick start: an answering machine for your home number
 
-You need a machine at home that is always on (Linux, or a Mac), git, Docker
+You need a machine at home that is always on (Linux, or a Mac), Docker
 with Compose, and a router with telephony that lets SIP phones register.
+Nothing is cloned or built.
 
-1. Clone the repository with its submodules:
+1. In an empty folder get the one file:
 
    ```bash
-   git clone --recursive https://github.com/surik/littletad.git
-   cd littletad
+   curl -fsSLO https://github.com/surik/littletad/releases/latest/download/compose.yaml
    ```
 
-2. In the router's telephony settings add an IP phone. That gives a user
-   name and a password; let the phone take calls to your number.
+   Next to it make a file `.env` with this machine's address in your network
+   (`ipconfig getifaddr en0` on a Mac, `hostname -I` on Linux) and a password
+   for the page:
+
+   ```bash
+   PUBLIC_ADDR=192.168.2.20
+   WEB_PASSWORD='choose one'
+   ```
+
+   `PROMPT_LANG=de` or `ru` there makes the voice prompts German or Russian.
+   The machine should keep its address: set that in the router.
+
+2. Start it:
+
+   ```bash
+   docker compose up -d
+   ```
+
+3. In the router's telephony settings add an IP phone, and let it take calls
+   to your number. That gives you a user name and a password.
+
+4. Open http://localhost:8080 (from another computer: the machine's address
+   instead of `localhost`), user `admin`. Under Accounts press "Add account…"
+   and enter what the router gave you:
 
    | | Speedport | FRITZ!Box (not tested yet) |
    |---|---|---|
-   | `user` | the phone's internal number, e.g. `**71` | the user name you chose |
-   | `auth_user` | `nutzer-1@speedport.ip` (each phone has its own) | the same user name |
-   | `domain` | `speedport.ip` | `fritz.box` |
-   | `registrar` | `sip:` and the router's address, e.g. `sip:192.168.2.1` | `sip:192.168.178.1` |
+   | Choose | Speedport | Other provider |
+   | Number or user name | Internal number: the phone's, e.g. `**71` | SIP user name: the one you chose |
+   | Login | User name: e.g. `nutzer-1`, each phone has its own | leave it empty |
+   | Server | Router address: e.g. `192.168.2.1` | Server: `192.168.178.1`, Domain: `fritz.box` |
 
-3. Make a folder for your settings (git ignores it) and a file in it that
-   only you can read:
-
-   ```bash
-   mkdir -p deploy/all-in-one/local
-   touch deploy/all-in-one/local/accounts.json
-   chmod 600 deploy/all-in-one/local/accounts.json
-   ```
-
-   Open the file in an editor and put this in, with the values from step 2:
-
-   ```json
-   {
-     "nodes": {
-       "speedport": {"accounts": [
-         {"account": "home", "user": "**71", "auth_user": "nutzer-1@speedport.ip",
-          "password": "PASSWORD", "domain": "speedport.ip",
-          "registrar": "sip:192.168.2.1", "expires_s": 600,
-          "scenario": "voicemail.json"}
-       ]}
-     }
-   }
-   ```
-
-   `speedport` is the name of the stack's first node, whatever your router is.
-
-4. Start it. The first build compiles pjproject and takes some minutes.
-
-   ```bash
-   deploy/all-in-one/run-local.sh
-   ```
-
-   `PROMPT_LANG=de` or `ru` in front makes the prompts German or Russian. If
-   the address it prints is not the one the router reaches this machine at,
-   set it: `PUBLIC_ADDR=192.168.2.20`.
-
-   With the images of the release nothing has to be compiled:
-
-   ```bash
-   export TAD_NODE_IMAGE=ghcr.io/surik/tad-node:0.3 TAD_CONTROL_IMAGE=ghcr.io/surik/tad-control:0.3
-   SKIP_BUILD=1 deploy/all-in-one/run-local.sh
-   ```
-
-   They come without voice prompts. A Mac makes them by itself; on Linux do
-   it once before the start (it needs `espeak-ng` and `sox`):
-   `demo/make-sounds.sh deploy/all-in-one/local/sounds`.
-
-5. Open http://localhost:8080 (from another computer: the machine's address
-   instead of `localhost`): the account should be **registered**. Call your
-   number: after 5 seconds the machine answers, and your message is on the page.
+   The account should become **registered**. Call your number: after 5 seconds
+   the machine answers, and your message is on the page.
 
 If it does not work:
 
 - **The page says that the registration failed.** 401 or 403: the user name or
   the password is not the router's. 408: nobody answers at the `registrar`
-  address. Correct the account on the page (Accounts, "Edit…"; the page needs
-  a password for that, see below), or `accounts.json`: that file is read at
-  the start, so `deploy/all-in-one/run-local.sh stop` first,
-  then `SKIP_BUILD=1 deploy/all-in-one/run-local.sh`.
+  address. Correct the account: Accounts, "Edit…".
 - **Registered, but the machine never answers.** The router has to give calls
-  to your number to the new phone, and has to reach this machine: compare the
-  address the script printed, and let UDP ports 5060 and 4000–4049 through
+  to your number to the new phone, and has to reach this machine: check
+  `PUBLIC_ADDR`, and let UDP ports 5060 and 4000–4049 through
   the machine's firewall. A phone or another answering machine that takes the
   call within 5 seconds is faster.
 - **It answers, but there is silence.** Usually the same address, or the ports
-  4000–4049.
-- `deploy/all-in-one/run-local.sh logs` shows what happens during a call,
-  `deploy/all-in-one/run-local.sh stop` stops everything.
+  4000–4049. On a Mac with OrbStack it can be OrbStack: 2.3.2 sends the sound from
+  another port than the announced one, and a Speedport then plays nothing.
+  2.2.5 works.
+- `docker compose logs -f` shows what happens during a call.
 
 Then make it yours. Click the scenario's name on the page: `ring_s` in the
 `answer` block is how long your phones ring first (at most 60 s). In the
-account's "Edit…" you choose another scenario: `menu` answers with a menu
-instead ([docs/scenario.md](docs/scenario.md)). For your own greeting go to "Sounds" on
+account's "Edit…" you choose another scenario, once you have added one (below;
+[docs/scenario.md](docs/scenario.md) is the format). For your own greeting go to "Sounds" on
 the page: `greeting.wav`, "Use your own…", then record it or choose a file. The
 browser records on `localhost` or over HTTPS only; from another computer
-upload a file. Your sounds are WAV files in `deploy/all-in-one/local/sounds/`,
-the messages in `deploy/all-in-one/local/recordings/`.
+upload a file.
 
-- **A password for the page**: a file `deploy/all-in-one/local/web.env` with
-  `WEB_PASSWORD='…'` (then start again; the user is `admin`). Without it
-  everybody in your network can listen to the messages, and SIP accounts
-  cannot be changed on the page. Never put the page on the internet without one.
-- **A greeting without your own voice**: start with
-  `SPEECH=1 deploy/all-in-one/run-local.sh`, and the page makes sounds from text,
-  in English, German or Russian, on your machine
-  ([more](deploy/all-in-one/README.md#speech-from-text)).
+- **Update**: `docker compose pull`, then `docker compose up -d`. Accounts,
+  scenarios, sounds and messages are in Docker volumes and stay; so they do
+  after `docker compose down`, but `down -v` deletes them all.
 - **More SIP accounts**: "Add account…" on the page, with what a Speedport, easybell or
   another provider gives you.
 - **Another scenario**: "New scenario…" under Scenarios adds a ready-made one (a
-  conference with your PIN, opening hours, a menu) or your own file, if the page
-  has a password; then choose it in an account.
-- **Messages by mail**, with the recording: "Mail settings…" under Messages on the page,
-  if it has a password. Gmail, GMX and iCloud need only your login there.
-- **Calls out** ("Call in…" on a room) are off until `dial_allow` in
-  `accounts.json` allows numbers; every call costs what your provider
+  conference with your PIN, opening hours, a menu) or your own file; then choose
+  it in an account.
+- **Messages by mail**, with the recording: "Mail settings…" under
+  Messages on the page. Gmail, GMX and iCloud need only your login there.
+- **Calls out** ("Call in…" on a room) are off until `dial_allow` (Nodes, "Config")
+  allows numbers; every call costs what your provider
   charges ([apps/tad-control](apps/tad-control/README.md)).
 - **SIP providers and trunks** work without a router in between:
   [accounts.example.json](deploy/all-in-one/accounts.example.json) has one,
   [deploy/all-in-one](deploy/all-in-one/README.md) explains the fields.
+- **HTTPS**, days a message is kept and other settings: at the top of
+  `compose.yaml`.
+
+## From a clone of the repository
+
+For trying changes, a greeting made from text on your machine
+([Piper](deploy/all-in-one/README.md#speech-from-text)), several nodes, or your
+settings as files. The first build compiles pjproject and takes some minutes.
+
+```bash
+git clone --recursive https://github.com/surik/littletad.git
+cd littletad
+mkdir -p deploy/all-in-one/local
+(umask 077; cp deploy/all-in-one/accounts.example.json deploy/all-in-one/local/accounts.json)
+# enter your SIP accounts there, then
+deploy/all-in-one/run-local.sh
+```
+
+[deploy/all-in-one](deploy/all-in-one/README.md#your-own-accounts) has the rest.
+A file `deploy/all-in-one/local/web.env` with `WEB_PASSWORD='…'` gives the page a
+password. Without one everybody in your network can listen to the messages, and
+accounts and scenarios cannot be changed on the page.
 
 ## Try it without a phone line
 

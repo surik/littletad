@@ -36,6 +36,8 @@ updates:
 
   # Caddy
   - package-ecosystem: docker-compose
-    directory: /deploy/all-in-one
+    directories:
+      - /deploy/all-in-one
+      - /deploy/one-file
     schedule:
       interval: weekly

@@ -158,8 +158,8 @@ jobs:
         working-directory: apps/tad-speech
         run: test -z "$(gofmt -l . | tee /dev/stderr)" && go vet ./... && go test -race ./...
       - run: SPEECH=1 SKIP_NODE_BUILD=1 tests/all-in-one/run.sh -q -k "speech or text"
-      - name: The voice prompts by Piper
-        run: deploy/all-in-one/build.sh prompts
+      - name: The voice prompts by Piper, and the installation with one file
+        run: deploy/all-in-one/build.sh prompts && SKIP_BUILD=1 tests/one-file/run.sh -q
 
   publish:
     name: images, ${{ matrix.arch }}
@@ -193,6 +193,8 @@ jobs:
       - run: deploy/all-in-one/build.sh && deploy/all-in-one/build.sh prompts
       - name: Test the stack
         run: SKIP_BUILD=1 tests/all-in-one/run.sh -q
+      - name: Test the installation with one file
+        run: SKIP_BUILD=1 tests/one-file/run.sh -q
       - name: Push
         env:
           GH_TOKEN: ${{ github.token }}

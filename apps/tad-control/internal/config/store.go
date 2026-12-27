@@ -12,6 +12,8 @@ import (
 	"path/filepath"
 	"sync"
 	"syscall"
+
+	"littletad/tad-control/internal/proto"
 )
 
 // Mask stands for a password in a node's configuration shown on the page;
@@ -38,6 +40,32 @@ func Open(path string) (*Store, error) {
 		return nil, err
 	}
 	return &Store{path: path, file: f}, nil
+}
+
+// Create makes the accounts file at path if there is none: node id without
+// accounts, and the ready-made answering machine next to it, for the first
+// account made on the page. It reports whether it did.
+func Create(path, id string) (bool, error) {
+	if !reName.MatchString(id) {
+		return false, fmt.Errorf("node id %q: letters, digits and . _ - only", id)
+	}
+	if _, err := os.Lstat(path); err == nil || !errors.Is(err, os.ErrNotExist) {
+		return false, err
+	}
+	s := &Store{path: path}
+	if _, err := os.Lstat(filepath.Join(filepath.Dir(path), "voicemail.json")); errors.Is(err, os.ErrNotExist) {
+		if _, err := s.AddScenario(NewScenario{Name: "Voicemail", Kind: "voicemail"}); err != nil {
+			return false, err
+		}
+	}
+	b, err := json.MarshalIndent(File{
+		DialAllow: []string{},
+		Nodes:     map[string]NodeFile{id: {Accounts: []proto.Account{}}},
+	}, "", "  ")
+	if err != nil {
+		return false, err
+	}
+	return true, WriteFile(path, append(b, '\n'))
 }
 
 // File is the configuration as loaded now.

@@ -4,7 +4,7 @@
 # Everything, in Docker: unit tests (run inside the image builds; the
 # control plane's Go tests run inside its image build) and the SIP suite
 # against the release and ASan+UBSan images, with the node scenarios, the control
-# plane, and the control plane down; then the compose stack.
+# plane, and the control plane down; then the compose stack and the installation with one file.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 version="$("$root/deploy/version.sh")"
@@ -24,4 +24,7 @@ echo "==> SIP tests, control plane down (fallback to scenarios)"
 SKIP_BUILD=1 IMAGE=tad-node:dev MODE=remote-down "$root/tests/sip/run.sh" -q
 echo "==> compose stack (control plane, two nodes, Caddy)"
 SKIP_NODE_BUILD=1 "$root/tests/all-in-one/run.sh" -q
+echo "==> installation with one Compose file"
+"$root/deploy/all-in-one/build.sh" prompts >/dev/null
+SKIP_BUILD=1 "$root/tests/one-file/run.sh" -q
 echo "==> all tests passed"

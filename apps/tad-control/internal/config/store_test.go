@@ -142,3 +142,40 @@ func TestStoreReadOnly(t *testing.T) {
 		t.Errorf("write in a read-only directory: %v", err)
 	}
 }
+
+// From nothing to an account on the page: Create, then the form.
+func TestCreate(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "accounts.json")
+	if _, err := Create(p, "no such/id"); err == nil {
+		t.Fatal("took a bad node id")
+	}
+	if made, err := Create(p, "home"); err != nil || !made {
+		t.Fatal(made, err)
+	}
+	s, err := Open(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ids := s.File().NodeIDs(); len(ids) != 1 || ids[0] != "home" {
+		t.Fatal(ids)
+	}
+	if got := s.Scenarios(); len(got) != 1 || got[0] != "voicemail.json" {
+		t.Fatal(got)
+	}
+	if _, err := s.SetAccount("home", "", Form{Preset: Speedport, Account: "home", User: "**71", Login: "nutzer-1",
+		Password: "x", Server: "192.168.2.1", Scenario: "voicemail.json"}); err != nil {
+		t.Fatal(err)
+	}
+	// the next start leaves the file as it is
+	was, _ := os.ReadFile(p)
+	if made, err := Create(p, "other"); err != nil || made {
+		t.Fatal(made, err)
+	}
+	if now, _ := os.ReadFile(p); string(now) != string(was) {
+		t.Fatal("changed the file")
+	}
+	// a folder that cannot be written is an error, not an empty start
+	if _, err := Create(filepath.Join(t.TempDir(), "missing", "accounts.json"), "home"); err == nil {
+		t.Fatal("no error")
+	}
+}

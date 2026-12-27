@@ -1,0 +1,174 @@
+# SPDX-FileCopyrightText: 2026 Yury Gargay
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# LittleTAD, an answering machine for your phone number, in one file: nothing
+# to clone or build. Put it into an empty folder, with a file .env next to it:
+#
+#   PUBLIC_ADDR=192.168.1.20      this machine's address in your network
+#   WEB_PASSWORD='...'            for the page; the user is admin
+#
+# then: docker compose up -d, and open http://localhost:8080. Everything else is
+# done on the page. More: https://github.com/surik/littletad
+#
+# Optional in .env:
+#   PROMPT_LANG=de                language of the voice prompts: en, de, ru
+#   TZ=Europe/Berlin              time zone of the times in mails
+#   MESSAGES_DAYS=30              messages are deleted after so many days
+#   WEB_PORT=8080                 the page's port
+#   WEB_DOMAIN=pbx.example.org    HTTPS with a certificate from Let's Encrypt
+#                                 (also remove the two # at "ports" below)
+#   TAD_VERSION=0.4               stay with one version; else the newest
+name: littletad
+
+services:
+  control:
+    image: ${TAD_CONTROL_IMAGE:-ghcr.io/surik/tad-control:${TAD_VERSION:-latest}}
+    restart: unless-stopped
+    logging: {driver: local}
+    # makes the accounts file at the first start
+    command: ["-listen", ":8080", "-new", "home", "-accounts", "/var/lib/littletad/config/accounts.json",
+              "-calls", "/var/lib/littletad/config/calls.jsonl",
+              "-recordings", "/var/lib/littletad/recordings", "-sounds", "/var/lib/littletad/sounds"]
+    environment:
+      TAD_LOG_FORMAT: ${TAD_LOG_FORMAT:-text}
+      TAD_PAGE_PASSWORD_SET: "1" # caddy, below, asks for it
+      TAD_PAGE_URL: ${WEB_DOMAIN:+https://${WEB_DOMAIN:-}}
+      TAD_MESSAGES_DAYS: ${MESSAGES_DAYS:-0}
+      TZ: ${TZ:-}
+    volumes:
+      - config:/var/lib/littletad/config
+      - recordings:/var/lib/littletad/recordings
+      - sounds:/var/lib/littletad/sounds
+
+  # copies the voice prompts and exits
+  prompts:
+    image: ${TAD_PROMPTS_IMAGE:-ghcr.io/surik/tad-prompts:${TAD_VERSION:-latest}}
+    restart: "no"
+    logging: {driver: local}
+    network_mode: none
+    environment:
+      PROMPT_LANG: ${PROMPT_LANG:-en}
+    volumes:
+      - prompts:/out
+
+  # takes the calls
+  node:
+    image: ${TAD_NODE_IMAGE:-ghcr.io/surik/tad-node:${TAD_VERSION:-latest}}
+    restart: unless-stopped
+    logging: {driver: local}
+    depends_on:
+      control: {condition: service_started}
+      prompts: {condition: service_completed_successfully}
+    environment:
+      TAD_CONTROL_URL: ws://control:8080/v1/node
+      TAD_NODE_ID: home
+      TAD_LOG_FORMAT: ${TAD_LOG_FORMAT:-text}
+      TAD_PUBLIC_ADDR: ${PUBLIC_ADDR:?put PUBLIC_ADDR=ADDRESS into the file .env, the address of this machine in your network}
+      TAD_RECORDINGS_DIR: /var/lib/littletad/recordings/home
+      TAD_SIP_PORT: "5060"
+      TAD_RTP_PORTS: 4000-4049
+      TAD_MAX_CALLS: "25" # a call takes two RTP ports
+    volumes:
+      - prompts:/usr/share/littletad/sounds:ro
+      - recordings:/var/lib/littletad/recordings
+      - sounds:/var/lib/littletad/sounds:ro
+    ports:
+      - "5060:5060/udp"
+      - "5060:5060/tcp"
+      - "4000-4049:4000-4049/udp"
+
+  # the web server in front of the page: password, HTTPS
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    logging: {driver: local}
+    depends_on: [control]
+    ports:
+      - "${WEB_PORT:-8080}:8080"
+      # - "80:80"
+      # - "443:443"
+    environment:
+      TAD_LOG_FORMAT: ${TAD_LOG_FORMAT:-text}
+      WEB_DOMAIN: ${WEB_DOMAIN:-}
+      WEB_EMAIL: ${WEB_EMAIL:-}
+      WEB_USER: ${WEB_USER:-admin}
+      WEB_PASSWORD: ${WEB_PASSWORD:?put WEB_PASSWORD='a password for the page' into the file .env}
+    volumes:
+      - caddy-data:/data
+    entrypoint: ["/bin/sh", "-c"]
+    # deploy/all-in-one/caddy.sh, with every $ doubled for Compose
+    command:
+      - |
+        set -eu
+        die() { echo "caddy: $$*" >&2; exit 2; }
+
+        case "$${TAD_LOG_FORMAT:-json}" in
+          json) log="log {
+        		format append {
+        			wrap json {
+        				time_key time
+        				time_format 2006-01-02T15:04:05.000Z07:00
+        				level_format upper
+        			}
+        			app caddy
+        		}
+        	}" ;;
+          text) log="log {
+        		format console
+        	}" ;;
+          *) die "TAD_LOG_FORMAT=$$TAD_LOG_FORMAT: text or json" ;;
+        esac
+
+        user="$${WEB_USER:-admin}"
+        hash="$${WEB_PASSWORD_HASH:-}"
+        if [ -z "$$hash" ] && [ -n "$${WEB_PASSWORD:-}" ]; then
+          hash="$$(printf '%s' "$$WEB_PASSWORD" | caddy hash-password 2>/dev/null)" || die "cannot hash WEB_PASSWORD"
+        fi
+        if [ -n "$${WEB_DOMAIN:-}" ] && [ -z "$$hash" ]; then
+          die "WEB_DOMAIN puts the page on the internet: set WEB_PASSWORD or WEB_PASSWORD_HASH"
+        fi
+        case "$$user$$hash" in *[[:space:]{}]*) die "WEB_USER and the password hash must not contain spaces or braces" ;; esac
+
+        site="http://:8080"
+        globals="auto_https off"
+        if [ -n "$${WEB_DOMAIN:-}" ]; then
+          site="$$WEB_DOMAIN"
+          globals="$${WEB_EMAIL:+email $$WEB_EMAIL}"
+        fi
+        auth=""
+        if [ -n "$$hash" ]; then
+          auth="basic_auth {
+        			$$user $$hash
+        		}"
+        fi
+        cat > /tmp/Caddyfile <<CADDY
+        {
+        	admin off
+        	persist_config off
+        	$$globals
+        	$$log
+        }
+        $$site {
+        	# the nodes' control channel stays on the stack's network
+        	@node path /v1/node /v1/node/*
+        	handle @node {
+        		respond 404
+        	}
+        	handle /healthz {
+        		reverse_proxy control:8080
+        	}
+        	handle {
+        		$$auth
+        		reverse_proxy control:8080
+        	}
+        }
+        CADDY
+        caddy fmt --overwrite /tmp/Caddyfile 2>/dev/null || true
+        exec caddy run --adapter caddyfile --config /tmp/Caddyfile
+
+volumes:
+  config:      # your SIP accounts, scenarios, mail settings
+  recordings:  # the messages callers left
+  sounds:      # your own sound files
+  prompts:     # the voice prompts
+  caddy-data:

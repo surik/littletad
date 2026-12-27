@@ -5,7 +5,9 @@ each in its own container, with the demo: an IVR menu, conferences by PIN, an
 office with opening hours, an answering machine and hold music, with English prompts (German or Russian: `PROMPT_LANG=de` or
 `ru` for `build.sh` and `run-local.sh`). For trying the server and for
 development; a production node runs alone and connects to a control plane
-elsewhere.
+elsewhere. To install an answering machine from the published images, without this
+repository, use [deploy/one-file](../one-file/compose.yaml)
+([quick start](../../README.md#quick-start-an-answering-machine-for-your-home-number)).
 
 ```bash
 deploy/all-in-one/build.sh      # the node image, the demo node and the control plane
@@ -153,6 +155,9 @@ The version is the git tag; it is written nowhere else
 git tag v1.2.3
 git push origin v1.2.3
 ```
+
+Attach `deploy/one-file/compose.yaml` to the release on GitHub: the quick start
+downloads it from the latest one.
 
 Between releases it says how far from the last tag a build is
 (`1.2.3-5-gabc1234`: five commits later, at `abc1234`; `-dirty`: with changes

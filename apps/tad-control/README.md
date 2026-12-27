@@ -179,6 +179,10 @@ jq -n --rawfile d mine.json '{name: "Mine", document: $d}' | curl -X POST --data
 curl -X POST 'localhost:8080/api/scenario/delete?file=/data/mine.json'
 ```
 
+`-new NODE` starts from nothing: if there is no accounts file, it makes one with
+that node and no accounts, and an answering machine (`voicemail.json`) next to
+it. The page does the rest.
+
 Scenarios and SIP accounts are changed only with `-page-password` (or
 `TAD_PAGE_PASSWORD_SET=1`), which says that the proxy in front asks for a
 password: the control plane cannot see that itself. Then the page has a form for

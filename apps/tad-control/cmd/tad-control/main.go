@@ -84,6 +84,9 @@
 // With -messages-days N (or TAD_MESSAGES_DAYS) messages older than N days are
 // deleted, heard or not.
 //
+// With -new NODE a missing accounts file is made: that node without accounts,
+// and an answering machine next to it, so the page can do the rest.
+//
 // Nodes connect to ws://HOST:8080/v1/node. TAD_CONTROL_TOKENS ("node=token,…")
 // restricts which nodes are accepted; empty accepts any.
 package main
@@ -127,6 +130,7 @@ var version = "dev"
 func main() {
 	listen := flag.String("listen", ":8080", "address to listen on")
 	file := flag.String("accounts", "accounts.json", "accounts file, with their scenarios")
+	newNode := flag.String("new", "", "if there is no accounts file, make one for this node id, without accounts, and an answering machine next to it")
 	heartbeat := flag.Int("heartbeat", 10, "heartbeat interval for nodes, seconds")
 	incoming := flag.Int("incoming-timeout", 2000, "ms a node waits for a decision on a new call")
 	recordings := flag.String("recordings", "", "directory the nodes record into, each in a directory named by its id (voicemail)")
@@ -157,6 +161,15 @@ func main() {
 		return
 	}
 
+	if *newNode != "" {
+		made, err := config.Create(*file, *newNode)
+		if err != nil {
+			fatal("new", err)
+		}
+		if made {
+			slog.Info("made an accounts file: add your SIP account on the page", "file", *file)
+		}
+	}
 	store, err := config.Open(*file)
 	if err != nil {
 		fatal("accounts", err)

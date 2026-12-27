@@ -21,9 +21,11 @@ FROM debian:trixie-slim
 # The nodes run as the same user id: they write the recordings, the control
 # plane marks and deletes them. compose.local.yaml may run them all as
 # another one, which must be able to write into the volume too.
+# config: for deploy/one-file, with SIP passwords in it.
 RUN useradd --system --uid 10001 tad-control \
- && mkdir -p /var/lib/littletad/recordings /var/lib/littletad/sounds \
- && chmod 0777 /var/lib/littletad/recordings /var/lib/littletad/sounds
+ && mkdir -p /var/lib/littletad/recordings /var/lib/littletad/sounds /var/lib/littletad/config \
+ && chmod 0777 /var/lib/littletad/recordings /var/lib/littletad/sounds \
+ && chown tad-control /var/lib/littletad/config && chmod 0700 /var/lib/littletad/config
 COPY --from=build /out/tad-control /usr/local/bin/tad-control
 # to check a mail server's certificate
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
