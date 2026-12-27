@@ -46,12 +46,14 @@ const (
 
 // Config is the mail server and who gets the mail.
 type Config struct {
-	Server         string // host:port
-	User, Password string // empty: no login
-	Plain          bool   // no TLS: a server in one's own network
-	From           string
-	To             string // "a@x, b@x, sales=c@x": mailbox sales has its own
-	Page           string // the page's address, for a link; may be empty
+	Server   string `json:"server"`             // host:port
+	User     string `json:"user"`               // empty: no login
+	Password string `json:"password,omitempty"` // likewise
+	Plain    bool   `json:"-"`                  // no TLS: a server in one's own network
+	From     string `json:"from"`
+	To       string `json:"to"`   // "a@x, b@x, sales=c@x": mailbox sales has its own
+	Page     string `json:"page"` // the page's address, for a link; may be empty
+	Zone     string `json:"zone"` // of the times in the mail; empty: the system's
 }
 
 // Mailer sends the mail. A nil Mailer does nothing.
@@ -65,6 +67,7 @@ type Mailer struct {
 	store  *voicemail.Store
 	caller func(voicemail.Message) string
 	tls    *tls.Config
+	zone   *time.Location
 
 	since   time.Time
 	tries   map[string]*try // messages not mailed yet, by key
@@ -111,8 +114,13 @@ func New(cfg Config, store *voicemail.Store, caller func(voicemail.Message) stri
 		return nil, errors.New("user and password: both or none")
 	}
 	m := &Mailer{cfg: cfg, host: host, direct: port == "465" && !cfg.Plain, store: store, caller: caller,
-		tls: &tls.Config{ServerName: host}, own: map[string][]string{},
+		tls: &tls.Config{ServerName: host}, zone: time.Local, own: map[string][]string{},
 		tries: map[string]*try{}, mailed: map[string]bool{}}
+	if cfg.Zone != "" {
+		if m.zone, err = time.LoadLocation(cfg.Zone); err != nil {
+			return nil, fmt.Errorf("time zone %q: as Europe/Berlin", cfg.Zone)
+		}
+	}
 	if m.from, err = netmail.ParseAddress(cfg.From); err != nil {
 		return nil, fmt.Errorf("sender %q: not an address", cfg.From)
 	}
@@ -296,7 +304,7 @@ func (m *Mailer) compose(v voicemail.Message, to []string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	who, at := oneLine(m.caller(v)), v.Time()
+	who, at := oneLine(m.caller(v)), v.Time().In(m.zone)
 	s := int(v.Duration().Round(time.Second).Seconds())
 	length := fmt.Sprintf("%d:%02d", s/60, s%60)
 

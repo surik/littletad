@@ -102,12 +102,23 @@ curl -X POST 'localhost:8080/api/sound/delete?name=greeting.wav'
 ```
 
 With a mail server the control plane mails every message with its recording.
-It is set by the environment: `TAD_SMTP_SERVER` (`host:port`),
+It is set on the page (with `-page-password`, below; the settings are in
+`mail.json` next to the accounts file), or by the environment, which the page
+then does not change: `TAD_SMTP_SERVER` (`host:port`),
 `TAD_SMTP_USER`, `TAD_SMTP_PASSWORD`, `TAD_SMTP_TLS`, `TAD_MAIL_FROM`,
 `TAD_MAIL_TO`, `TAD_PAGE_URL` and `TZ`, which are the variables in
 [deploy/all-in-one, Mail](../../deploy/all-in-one/README.md#mail).
 `tad-control -mail-test` sends a test mail. What has been mailed is marked in
 `DIR` (`<id>.mailed`), so nothing is lost or sent twice over a restart.
+
+```sh
+curl 'localhost:8080/api/mail'                                  # without the password
+curl -X POST --data-binary @mail.json 'localhost:8080/api/mail/test'   # a test mail, nothing is saved
+curl -X POST --data-binary @mail.json 'localhost:8080/api/mail'
+curl -X POST 'localhost:8080/api/mail/off'                      # deletes the settings
+```
+
+`mail.json` has `server`, `user`, `password`, `from`, `to`, `page` and `zone`.
 
 Messages stay until they are deleted. With `-messages-days N` (or
 `TAD_MESSAGES_DAYS`) those older than N days are deleted for good, heard or

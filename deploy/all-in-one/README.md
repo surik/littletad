@@ -233,7 +233,17 @@ left. Copies in your mailbox are not touched.
 ### Mail
 
 The control plane can send a mail about every message, with the recording,
-through your account at a mail provider:
+through your account at a mail provider.
+
+"Mail…" under Messages on the page sets it up, for Gmail, GMX, iCloud and
+others, and sends a test mail before anything is saved. The page needs a
+password for that, and the folder of the accounts file has to be writable (as
+with `compose.local.yaml`): the settings are in `mail.json` there, readable for
+its owner only. The mail password is never shown, and has to be entered again
+for another server. "Turn off" deletes them.
+
+Or the deployment sets it, with these variables; then the page shows the
+settings and sends a test mail, but does not change them:
 
 | Variable | |
 |---|---|
@@ -246,7 +256,8 @@ through your account at a mail provider:
 | `SMTP_TLS` | `off` for a server in your own network without TLS and login |
 
 `run-local.sh` reads them from `local/mail.env` (`chmod 600`: it has a
-password), one `NAME='value'` on a line. To see whether it works:
+password), one `NAME='value'` on a line. To see whether it works, use "Send
+test mail" on the page, or:
 
 ```bash
 docker compose -p tad-local -f deploy/all-in-one/compose.yaml exec control tad-control -mail-test

@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"littletad/tad-control/internal/config"
+	"littletad/tad-control/internal/mail"
 	"littletad/tad-control/internal/node"
 	"littletad/tad-control/internal/proto"
 	"littletad/tad-control/internal/sounds"
@@ -588,5 +589,64 @@ func TestAccounts(t *testing.T) {
 	s.AccountsReadOnly = errNoPassword.Error()
 	if html := page(s); strings.Contains(html, `data-account="a"`) || !strings.Contains(html, `data-node="" disabled`) || !strings.Contains(html, "view only: the page has no password") {
 		t.Error("accounts can be changed on a page without a password")
+	}
+}
+
+// The mail settings on the page: without the password, and changed only on a
+// page that has one.
+func TestMailSettings(t *testing.T) {
+	dir := t.TempDir()
+	store, err := voicemail.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := mail.FileFor(filepath.Join(dir, "accounts.json"))
+	s, err := mail.Open(file, mail.Config{}, store, callerName)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	no := errMailNoPassword
+	may := func() error { return no }
+	h := mailSettings(s, may)
+	do := func(method, body string, hdr ...string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, "http://ctl.test/api/mail", strings.NewReader(body))
+		for i := 0; i+1 < len(hdr); i += 2 {
+			r.Header.Set(hdr[i], hdr[i+1])
+		}
+		w := httptest.NewRecorder()
+		h(w, r)
+		return w
+	}
+	const form = `{"server":"127.0.0.1:1","user":"me@example.org","password":"hush","from":"","to":"you@example.org","page":"","zone":"Europe/Berlin"}`
+	if w := do("POST", form); w.Code != 409 || !strings.Contains(w.Body.String(), "WEB_PASSWORD") {
+		t.Errorf("without a password: %d %q", w.Code, w.Body)
+	}
+	if w := do("GET", ""); !strings.Contains(w.Body.String(), `"can_test":false`) || !strings.Contains(w.Body.String(), "WEB_PASSWORD") {
+		t.Errorf("get without a password: %q", w.Body)
+	}
+	no = nil
+	if w := do("POST", form, "Origin", "https://evil.example"); w.Code != 403 {
+		t.Errorf("cross-site: %d", w.Code)
+	}
+	if w := do("POST", `{"server":"x"}`); w.Code != 400 {
+		t.Errorf("incomplete: %d %q", w.Code, w.Body)
+	}
+	if w := do("POST", form); w.Code != 200 {
+		t.Errorf("save: %d %q", w.Code, w.Body)
+	}
+	if w := do("GET", ""); w.Code != 200 || strings.Contains(w.Body.String(), "hush") ||
+		!strings.Contains(w.Body.String(), `"on":true`) || !strings.Contains(w.Body.String(), `"read_only":""`) {
+		t.Errorf("get: %d %q", w.Code, w.Body)
+	}
+	w := httptest.NewRecorder()
+	mailSettings(nil, may)(w, httptest.NewRequest("GET", "/api/mail", nil))
+	if w.Code != 404 {
+		t.Errorf("without recordings: %d", w.Code)
+	}
+	var b strings.Builder
+	statusPage.ExecuteTemplate(&b, "content", status{Voicemail: true, MailTo: s.To()})
+	if !strings.Contains(b.String(), "mailed to you@example.org") {
+		t.Error("the page does not say who gets the mail")
 	}
 }

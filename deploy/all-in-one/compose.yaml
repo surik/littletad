@@ -34,7 +34,7 @@ services:
       - sounds:/var/lib/littletad/sounds
     environment:
       TAD_LOG_FORMAT: ${TAD_LOG_FORMAT:-json}
-      # mail about new messages (README.md, "Mail"); off without a server
+      # mail about new messages (README.md, "Mail"); without a server the page sets it
       TAD_SMTP_SERVER: ${SMTP_SERVER:-}
       TAD_SMTP_USER: ${SMTP_USER:-}
       TAD_SMTP_PASSWORD: ${SMTP_PASSWORD:-}

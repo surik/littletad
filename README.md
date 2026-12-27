@@ -151,6 +151,8 @@ the messages in `deploy/all-in-one/local/recordings/`.
   cannot be changed on the page. Never put the page on the internet without one.
 - **More SIP accounts**: "Add account…" on the page, with what a Speedport, easybell or
   another provider gives you.
+- **Messages by mail**, with the recording: "Mail…" under Messages on the page,
+  if it has a password. Gmail, GMX and iCloud need only your login there.
 - **Calls out** ("Call in…" on a room) are off until `dial_allow` in
   `accounts.json` allows numbers; every call costs what your provider
   charges ([apps/tad-control](apps/tad-control/README.md)).

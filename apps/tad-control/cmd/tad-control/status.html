@@ -140,6 +140,8 @@
     .flow span { border: 1px solid var(--line); border-radius: 4px; padding: 0 .35rem; }
     .flow i { font-style: normal; color: var(--t3); }
 
+    #messages h2 .btn + .btn { margin-left: 0; }
+
     details summary { cursor: pointer; color: var(--t2); font-size: 13px; margin: .6rem 0 .3rem; }
 
     /* conference rooms: one card each */
@@ -197,18 +199,24 @@
     .small-form p.muted { margin: 0 0 .7rem; font-size: 13px; }
     .small-form button.on { background: var(--dan); color: #fff; border-color: var(--dan); }
 
-    /* a SIP account: the provider on top, then two fields in a row */
-    dialog#account { width: min(30rem, 94vw); }
-    #account .pick:not([hidden]) { display: flex; flex-wrap: wrap; gap: .4rem; margin: 0 0 .7rem; padding: 0; border: 0; }
-    #account .pick label { margin: 0; padding: .25rem .8rem; border: 1px solid var(--line); border-radius: 6px; color: var(--t); cursor: pointer; }
-    #account .pick label:has(:checked) { color: var(--acc); background: var(--accbg); border-color: var(--acc); }
-    #account .pick label:has(:focus-visible) { outline: 2px solid var(--acc); outline-offset: 1px; }
-    #account .pick input { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; opacity: 0; pointer-events: none; }
-    #account .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 .9rem; }
-    #account :is(input, select) { height: 2.4rem; }
-    #account .grid .hint { grid-column: 1 / -1; }
-    #account .rest { border-top: 1px solid var(--line); padding-top: .7rem; }
-    @media (max-width: 30rem) { #account .grid { grid-template-columns: minmax(0, 1fr); } }
+    /* a SIP account, and mail: the provider on top, then two fields in a row */
+    dialog:is(#account, #mail) { width: min(30rem, 94vw); }
+    :is(#account, #mail) .pick:not([hidden]) { display: flex; flex-wrap: wrap; gap: .4rem; margin: 0 0 .7rem; padding: 0; border: 0; }
+    :is(#account, #mail) .pick label { margin: 0; padding: .25rem .8rem; border: 1px solid var(--line); border-radius: 6px; color: var(--t); cursor: pointer; }
+    :is(#account, #mail) .pick label:has(:checked) { color: var(--acc); background: var(--accbg); border-color: var(--acc); }
+    :is(#account, #mail) .pick label:has(:focus-visible) { outline: 2px solid var(--acc); outline-offset: 1px; }
+    :is(#account, #mail) .pick input { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; opacity: 0; pointer-events: none; }
+    :is(#account, #mail) .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 .9rem; }
+    :is(#account, #mail) :is(input, select) { height: 2.4rem; }
+    :is(#account, #mail) .grid .hint { grid-column: 1 / -1; }
+    :is(#account, #mail) .rest { border-top: 1px solid var(--line); padding-top: .7rem; }
+    @media (max-width: 30rem) { :is(#account, #mail) .grid { grid-template-columns: minmax(0, 1fr); } }
+
+    .small-form .ok { color: var(--ok); margin: 0 0 .7rem; font-size: 13px; }
+    .small-form .btns .sp { flex: 1; }
+    #mail .btns { flex-wrap: wrap; }
+    .small-form :is(input, select):disabled { opacity: 1; background: transparent; }
+    .small-form input:disabled::placeholder { opacity: 0; }
 
     /* sounds on a phone: one under the other, the buttons in view */
     @media (max-width: 48rem) {
@@ -303,6 +311,45 @@
       <div class="btns">
         <button type="button" id="so-close">Close</button>
         <button type="submit" id="so-save" class="primary">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="mail" class="small-form">
+    <form id="ma-form" autocomplete="off">
+      <h3>Mail about new messages</h3>
+      <p id="ma-ro" class="muted"></p>
+      <fieldset id="ma-pick" class="pick" aria-label="Mail provider">
+        <label><input type="radio" name="provider" value="gmail">Gmail</label>
+        <label><input type="radio" name="provider" value="gmx">GMX</label>
+        <label><input type="radio" name="provider" value="icloud">iCloud</label>
+        <label><input type="radio" name="provider" value="other">Other</label>
+      </fieldset>
+      <p id="ma-hint" class="muted"></p>
+      <label id="ma-serverbox">Server for sending
+        <input id="ma-server" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="smtp.example.org:587"></label>
+      <div class="grid">
+        <label>Login
+          <input id="ma-user" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+        <label id="ma-passwordbox"><span id="ma-passwordname">Password</span>
+          <input id="ma-password" type="password" autocomplete="new-password"></label>
+        <label>Sender, if it differs
+          <input id="ma-from" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="tad@example.org"></label>
+        <label>Send to
+          <input id="ma-to" required autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="me@example.org"></label>
+      </div>
+      <p id="ma-tohint" class="muted">Several with commas. A mailbox of its own: sales=c@example.org</p>
+      <label>Address of this page, for the link in the mail
+        <input id="ma-page" type="url" autocomplete="off" placeholder="https://pbx.example.org"></label>
+      <p id="ma-zone" class="muted"></p>
+      <p id="ma-err" class="err" role="alert" hidden></p>
+      <p id="ma-ok" class="ok" role="status" hidden></p>
+      <div class="btns">
+        <button type="button" id="ma-test">Send test mail</button>
+        <button type="button" id="ma-off" class="danger">Turn off</button>
+        <span class="sp"></span>
+        <button type="button" id="ma-close">Close</button>
+        <button type="submit" id="ma-save" class="primary">Save</button>
       </div>
     </form>
   </dialog>
@@ -880,6 +927,137 @@
         .then(function () { acSave.disabled = false; });
     });
 
+    // [data-mail] opens the mail settings. They can be tried before they are
+    // saved; those of the deployment are shown, and can be tried.
+    var ma = document.getElementById('mail');
+    var maForm = document.getElementById('ma-form');
+    var maWas = {}, maTurn = 0;
+    var MAILERS = {
+      gmail: {server: 'smtp.gmail.com:587', eg: 'me@gmail.com', password: 'App password',
+        hint: 'With an app password of your Google account, not your Google password; it needs 2-step verification.'},
+      gmx: {server: 'mail.gmx.net:587', eg: 'me@gmx.de', password: 'Password',
+        hint: 'In the settings of GMX, first let other programs in (POP3 and IMAP).'},
+      icloud: {server: 'smtp.mail.me.com:587', eg: 'me@icloud.com', password: 'App-specific password',
+        hint: 'With an app-specific password from account.apple.com, not your Apple password. With a domain of your own at iCloud the login stays the iCloud address, and the sender is one of the domain.'},
+      other: {server: '', eg: '', password: 'Password',
+        hint: 'The provider names the server and the port. Always over TLS.'}
+    };
+    function ma$(f) { return document.getElementById('ma-' + f); }
+    function maSay(text, ok) {
+      ma$('err').textContent = ma$('ok').textContent = text || '';
+      ma$('err').hidden = !text || !!ok;
+      ma$('ok').hidden = !text || !ok;
+    }
+    function maPick(name) {
+      var p = MAILERS[name];
+      maForm.elements.provider.value = name;
+      ma$('hint').textContent = p.hint;
+      ma$('serverbox').hidden = name !== 'other';
+      ma$('server').required = name === 'other';
+      ma$('user').required = name !== 'other';
+      ma$('user').placeholder = p.eg;
+      ma$('passwordname').textContent = p.password;
+    }
+    function maButtons(off) {
+      ma$('save').disabled = off || !!maWas.read_only;
+      ma$('test').disabled = off || !maWas.can_test || !!maWas.read_only && !maWas.on;
+      ma$('off').disabled = off;
+    }
+
+    document.addEventListener('click', function (e) {
+      if (!e.target.closest('[data-mail]')) return;
+      var turn = ++maTurn;
+      maWas = {};
+      maForm.reset();
+      maSay('');
+      maPick('gmail');
+      ma$('ro').hidden = true;
+      ma$('off').hidden = true;
+      maButtons(true);
+      busy++;
+      ma.showModal();
+      fetch('/api/mail', {cache: 'no-store'})
+        .then(function (r) {
+          return r.text().then(function (t) {
+            if (!r.ok) throw new Error(t.trim() || r.statusText);
+            return JSON.parse(t);
+          });
+        })
+        .then(function (m) {
+          if (turn !== maTurn) return;
+          var ro = !!m.read_only, name = 'gmail';
+          maWas = m;
+          if (m.server) {
+            name = 'other';
+            for (var n in MAILERS) if (MAILERS[n].server === m.server) name = n;
+          }
+          maPick(name);
+          ['server', 'user', 'to', 'page'].forEach(function (f) { ma$(f).value = m[f]; });
+          ma$('from').value = m.from === m.user ? '' : m.from;
+          if (!m.page && !ro) ma$('page').value = location.origin;
+          if (!m.zone_fixed && !ro) m.zone = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+          ma$('zone').textContent = 'Times in the mail: ' + (m.zone || 'UTC') + (m.zone_fixed || ro ? '.' : ', as in your browser.');
+          ma$('password').placeholder = m.on && m.user ? 'unchanged' : '';
+          // only for looking at: the server too, and no hints on what to enter
+          ma$('ro').textContent = ro ? 'View only: ' + m.read_only + '.' : '';
+          ma$('ro').hidden = !ro;
+          ma$('pick').hidden = ma$('hint').hidden = ma$('passwordbox').hidden = ma$('save').hidden = ma$('tohint').hidden = ro;
+          if (ro) ma$('serverbox').hidden = false;
+          maForm.querySelectorAll('input').forEach(function (i) { i.disabled = ro; });
+          ma$('off').hidden = ro || !m.on;
+          maButtons(false);
+        })
+        .catch(function (err) { if (turn === maTurn) maSay(err.message); });
+    });
+    ma$('pick').addEventListener('change', function (e) {
+      maSay('');
+      maPick(e.target.value);
+    });
+    ma.addEventListener('close', function () {
+      ma$('password').value = '';
+      maForm.querySelectorAll('input').forEach(function (i) { i.disabled = false; });
+      ['pick', 'hint', 'passwordbox', 'save', 'tohint'].forEach(function (f) { ma$(f).hidden = false; });
+      busy--;
+      refresh();
+    });
+    ma$('close').addEventListener('click', function () { ma.close(); });
+
+    function maPost(url, body, done) {
+      var turn = maTurn;
+      maSay(url === '/api/mail/test' ? 'sending…' : '', true);
+      maButtons(true);
+      fetch(url, {method: 'POST', body: body})
+        .then(function (r) {
+          return r.text().then(function (t) {
+            if (turn !== maTurn || !ma.open) return;
+            if (!r.ok) { maSay(t.trim() || r.statusText); return; }
+            maSay('');
+            done(t.trim());
+          });
+        })
+        .catch(function () { if (turn === maTurn) maSay('request failed'); })
+        .then(function () { if (turn === maTurn) maButtons(false); });
+    }
+    function maBody() {
+      var name = maForm.elements.provider.value;
+      return maWas.read_only ? '' : JSON.stringify({
+        server: MAILERS[name].server || ma$('server').value, user: ma$('user').value, password: ma$('password').value,
+        from: ma$('from').value, to: ma$('to').value, page: ma$('page').value, zone: maWas.zone || ''
+      });
+    }
+    maForm.addEventListener('submit', function (e) {
+      e.preventDefault();
+      maPost('/api/mail', maBody(), function (t) { ma.close(); show(t); });
+    });
+    ma$('test').addEventListener('click', function () {
+      if (maForm.reportValidity()) maPost('/api/mail/test', maBody(), function (t) { maSay(t, true); });
+    });
+    ma$('off').addEventListener('click', function () {
+      if (confirm('Turn mail off? The settings and the password are deleted.')) {
+        maPost('/api/mail/off', '', function (t) { ma.close(); show(t); });
+      }
+    });
+
     // buttons: POST to data-api, after data-confirm if there is one
     document.addEventListener('click', function (e) {
       var b = e.target.closest('button[data-api]');
@@ -1079,8 +1257,8 @@
 
 {{if .Voicemail}}
 <section id="messages">
-<h2>Messages <span class="muted">{{if .Messages}}{{len .Messages}} · {{.NewMessages}} new{{end}}{{with .MessagesDays}} · deleted after {{.}} day{{if ne . 1}}s{{end}}{{end}}</span>
-  {{- if .Messages}}<a class="btn" href="/api/messages/export" download title="A zip file with all recordings and a list of them">Download all</a>{{end}}</h2>
+<h2>Messages <span class="muted">{{if .Messages}}{{len .Messages}} · {{.NewMessages}} new · {{end}}{{with .MailTo}}mailed to {{.}}{{else}}not mailed{{end}}{{with .MessagesDays}} · deleted after {{.}} day{{if ne . 1}}s{{end}}{{end}}</span>
+  <button class="btn" data-mail>Mail…</button>{{if .Messages}}<a class="btn" href="/api/messages/export" download title="A zip file with all recordings and a list of them">Download all</a>{{end}}</h2>
 {{with .MailProblem}}<ul class="problems"><li>Messages are not mailed <span class="muted">· {{.}} · will be tried again</span></li></ul>{{end}}
 {{if .Messages}}
 <div class="wide">

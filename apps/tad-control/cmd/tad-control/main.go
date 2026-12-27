@@ -55,6 +55,13 @@
 //
 // With TAD_SMTP_SERVER and TAD_MAIL_TO every message is mailed too, with its
 // recording (README.md, "Mail"); -mail-test sends a test mail and exits.
+// Without them the page sets it up (with -page-password), in mail.json next to
+// the accounts file:
+//
+//	GET  /api/mail         the settings, without the password
+//	POST /api/mail         new ones, as JSON; they are used at once
+//	POST /api/mail/test    a test mail with those in the body
+//	POST /api/mail/off     no more mail; the settings are deleted
 //
 // With -messages-days N (or TAD_MESSAGES_DAYS) messages older than N days are
 // deleted, heard or not.
@@ -122,14 +129,7 @@ func main() {
 	}
 
 	if *mailTest {
-		m, err := newMailer(nil)
-		if err == nil && m == nil {
-			err = errors.New("TAD_SMTP_SERVER is not set")
-		}
-		if err == nil {
-			err = m.Test(context.Background())
-		}
-		if err != nil {
+		if err := testMail(*file); err != nil {
 			fatal("mail", err)
 		}
 		fmt.Println("the mail server took the test mail")
@@ -171,24 +171,16 @@ func main() {
 		}()
 	}
 
-	ctx, cancel := context.WithCancel(context.Background())
-	mailer, err := newMailer(messages)
-	if err == nil && mailer != nil && messages == nil {
+	env, err := mailEnv()
+	if err == nil && env.Server != "" && messages == nil {
 		err = errors.New("needs -recordings")
+	}
+	var mailing *mail.Service
+	if err == nil && messages != nil {
+		mailing, err = mail.Open(mail.FileFor(*file), env, messages, callerName)
 	}
 	if err != nil {
 		fatal("mail", err)
-	}
-	mailerDone := make(chan struct{})
-	if mailer != nil {
-		go func() { mailer.Run(ctx); close(mailerDone) }()
-	} else {
-		close(mailerDone)
-		if messages != nil {
-			if err := messages.NoMail(); err != nil {
-				slog.Warn("mail: cannot forget when it was turned on", "err", err)
-			}
-		}
 	}
 
 	var calls *node.CallLog
@@ -235,7 +227,7 @@ func main() {
 	}
 	current := func() status {
 		s := newStatus(reg, messages)
-		s.MailProblem = mailer.Problem()
+		s.MailProblem, s.MailTo = mailing.Problem(), mailing.To()
 		s.MessagesDays = keepDays
 		s.addSounds(ownSounds, store.File())
 		if err := mayEdit(); err != nil {
@@ -333,6 +325,17 @@ func main() {
 	mux.HandleFunc("/api/messages/export", export(messages))
 	mux.HandleFunc("/api/message/heard", message(messages.SetHeard, "heard"))
 	mux.HandleFunc("/api/message/delete", message(messages.Delete, "deleted"))
+	mayMail := func() error {
+		if !*pagePassword {
+			return errMailNoPassword
+		}
+		return nil
+	}
+	mux.HandleFunc("/api/mail", mailSettings(mailing, mayMail))
+	mux.HandleFunc("/api/mail/test", mailAction(mailing, mayMail, "the mail server took the test mail: look into your inbox, and into spam",
+		func(r *http.Request, c mail.Config) error { return mailing.Test(r.Context(), c) }))
+	mux.HandleFunc("/api/mail/off", mailAction(mailing, mayMail, "mail is off, and its settings are deleted",
+		func(*http.Request, mail.Config) error { return mailing.Off() }))
 	mux.HandleFunc("/api/sound", sound(ownSounds))
 	mux.HandleFunc("/api/sound/delete", deleteSound(ownSounds))
 	mux.HandleFunc("/favicon.svg", icon("image/svg+xml", []byte(markSVG)))
@@ -353,34 +356,52 @@ func main() {
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, syscall.SIGINT, syscall.SIGTERM)
 	<-sig
-	cancel()
 	stopping, done := context.WithTimeout(context.Background(), 5*time.Second)
 	defer done()
 	srv.Shutdown(stopping)
-	<-mailerDone
+	mailing.Close()
 }
 
-// newMailer is set up by the environment: a password on the command line is
-// in every list of processes. Without TAD_SMTP_SERVER there is none.
-func newMailer(store *voicemail.Store) (*mail.Mailer, error) {
-	server := os.Getenv("TAD_SMTP_SERVER")
-	if server == "" {
-		return nil, nil
+// mailEnv is the mail as the environment sets it: a password on the command
+// line is in every list of processes. Without TAD_SMTP_SERVER the page sets it.
+func mailEnv() (mail.Config, error) {
+	c := mail.Config{
+		Server: os.Getenv("TAD_SMTP_SERVER"),
+		User:   os.Getenv("TAD_SMTP_USER"), Password: os.Getenv("TAD_SMTP_PASSWORD"),
+		From: os.Getenv("TAD_MAIL_FROM"), To: os.Getenv("TAD_MAIL_TO"),
+		Page: os.Getenv("TAD_PAGE_URL"), Zone: os.Getenv("TZ"),
 	}
-	plain := false
 	switch v := envOr("TAD_SMTP_TLS", "on"); v {
 	case "on":
 	case "off":
-		plain = true
+		c.Plain = true
 	default:
-		return nil, fmt.Errorf("TAD_SMTP_TLS=%s: on or off", v)
+		return c, fmt.Errorf("TAD_SMTP_TLS=%s: on or off", v)
 	}
-	return mail.New(mail.Config{
-		Server: server, Plain: plain,
-		User: os.Getenv("TAD_SMTP_USER"), Password: os.Getenv("TAD_SMTP_PASSWORD"),
-		From: os.Getenv("TAD_MAIL_FROM"), To: os.Getenv("TAD_MAIL_TO"),
-		Page: os.Getenv("TAD_PAGE_URL"),
-	}, store, func(m voicemail.Message) string { return callerOf(m).String() })
+	return c, nil
+}
+
+func callerName(m voicemail.Message) string { return callerOf(m).String() }
+
+// testMail sends a test mail with the settings that apply.
+func testMail(accounts string) error {
+	env, err := mailEnv()
+	if err != nil {
+		return err
+	}
+	file := mail.FileFor(accounts)
+	cfg, _, err := mail.Load(file, env)
+	if err != nil {
+		return err
+	}
+	if cfg.Server == "" {
+		return fmt.Errorf("mail is off: TAD_SMTP_SERVER is not set, and there is no %s", file)
+	}
+	m, err := mail.New(cfg, nil, callerName)
+	if err != nil {
+		return err
+	}
+	return m.Test(context.Background())
 }
 
 // maxDays is a hundred years: more is a typing error.
@@ -414,6 +435,7 @@ type status struct {
 	NewMessages int
 	// messages are deleted after so many days; 0: they are not
 	MessagesDays int
+	MailTo       string `json:",omitempty"` // who gets them by mail; "": nobody
 	MailProblem  string `json:",omitempty"` // why messages are not mailed
 	// the owner's sound files and those the scenarios play
 	SoundFiles     bool // the control plane has the nodes' sounds directory
@@ -811,6 +833,72 @@ func account(reg *node.Registry, store *config.Store, may func() error) http.Han
 		}
 		c, err := store.SetAccount(id, name, form)
 		saved(w, r, reg, c, id, err)
+	}
+}
+
+var errMailNoPassword = errors.New("the page has no password (WEB_PASSWORD), so mail cannot be set up on it")
+
+// mailSettings serves the page's form for mail: GET the settings, without the
+// password, and why they cannot be changed; POST saves them.
+func mailSettings(s *mail.Service, may func() error) http.HandlerFunc {
+	save := mailAction(s, may, "saved; new messages are mailed", func(_ *http.Request, c mail.Config) error { return s.Set(c) })
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || s == nil {
+			save(w, r)
+			return
+		}
+		out := struct {
+			mail.View
+			ReadOnly string `json:"read_only"`
+			CanTest  bool   `json:"can_test"`
+		}{View: s.View(), CanTest: may() == nil}
+		err := s.Writable()
+		if err == nil || !out.Fixed && !out.CanTest {
+			err = may()
+		}
+		if err != nil {
+			out.ReadOnly = err.Error()
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Cache-Control", "no-store")
+		json.NewEncoder(w).Encode(out)
+	}
+}
+
+// mailAction is a POST with the mail settings of the form, or an empty body.
+func mailAction(s *mail.Service, may func() error, done string, f func(*http.Request, mail.Config) error) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if s == nil {
+			http.Error(w, "the control plane has no recordings (-recordings)", http.StatusNotFound)
+			return
+		}
+		if !mayPost(w, r) {
+			return
+		}
+		if err := may(); err != nil {
+			http.Error(w, err.Error(), http.StatusConflict)
+			return
+		}
+		var c mail.Config
+		dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxEdit))
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(&c); err != nil && !errors.Is(err, io.EOF) {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		err := f(r, c)
+		switch {
+		case err == nil:
+			slog.Info("api", "path", r.URL.Path, "result", done)
+			w.Write([]byte(done + "\n"))
+		case mail.Sent(err):
+			slog.Warn("test mail", "err", err)
+			http.Error(w, err.Error(), http.StatusBadGateway)
+		case errors.Is(err, mail.ErrFixed), errors.Is(err, config.ErrReadOnly):
+			http.Error(w, err.Error(), http.StatusConflict)
+		default:
+			http.Error(w, err.Error(), http.StatusBadRequest)
+		}
 	}
 }
 

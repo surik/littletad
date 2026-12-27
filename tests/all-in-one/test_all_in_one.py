@@ -183,6 +183,20 @@ def test_answering_machine(node):
         ua.close()
 
 
+def test_mail_set_by_the_deployment():
+    """The page shows it, sends a test mail with it, and does not change it."""
+    assert get("/api/mail", auth=None)[0] == 401
+    code, body = get("/api/mail")
+    m = json.loads(body)
+    assert code == 200 and m["on"] and m["fixed"] and m["to"] == "me@example.org" and "deployment" in m["read_only"], m
+    code, body = get("/api/mail", method="POST", data=b'{"server": "x.example:587", "from": "a@x.example", "to": "b@x.example"}')
+    assert code == 409, body
+    assert get("/api/mail/off", method="POST")[0] == 409
+    assert get("/api/mail/test", method="POST")[0] == 200
+    with urllib.request.urlopen("http://mail:8025/", timeout=5) as r:
+        assert any("LittleTAD can send mail" in x["mail"] and x["to"] == ["me@example.org"] for x in json.load(r))
+
+
 def hears(node, freq):
     """Is freq (Hz) most of what a caller of the answering machine hears?"""
     ua = UA(node, NODES[node])

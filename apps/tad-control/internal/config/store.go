@@ -66,7 +66,7 @@ type Change struct {
 func (c *Change) Undo() error {
 	c.s.mu.Lock()
 	defer c.s.mu.Unlock()
-	if err := writeFile(c.path, c.old); err != nil {
+	if err := WriteFile(c.path, c.old); err != nil {
 		return err
 	}
 	c.s.set(c.f)
@@ -80,7 +80,7 @@ func (s *Store) Scenario(path string) ([]byte, error, error) {
 		return nil, nil, os.ErrNotExist
 	}
 	b, err := os.ReadFile(path)
-	return b, writable(path), err
+	return b, Writable(path), err
 }
 
 // SetScenario checks a scenario (CheckScenario) and writes it in place of
@@ -95,20 +95,20 @@ func (s *Store) SetScenario(path string, b []byte) (*Change, error) {
 	if err := CheckScenario(b); err != nil {
 		return nil, err
 	}
-	if err := writable(path); err != nil {
+	if err := Writable(path); err != nil {
 		return nil, err
 	}
 	old, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
 	}
-	if err := writeFile(path, b); err != nil {
+	if err := WriteFile(path, b); err != nil {
 		return nil, err
 	}
 	prev := s.File()
 	f, err := Load(s.path)
 	if err != nil {
-		writeFile(path, old)
+		WriteFile(path, old)
 		return nil, err
 	}
 	s.set(f)
@@ -137,7 +137,7 @@ func (s *Store) Node(id string) ([]byte, error, error) {
 		}
 	}
 	out, err := json.MarshalIndent(n, "", "  ")
-	return append(out, '\n'), writable(s.path), err
+	return append(out, '\n'), Writable(s.path), err
 }
 
 // SetNode replaces the part of the accounts file for node id. A password
@@ -180,7 +180,7 @@ func (s *Store) SetNode(id string, b []byte) (*Change, error) {
 func (s *Store) change(id string, edit func(*NodeFile) error) (*Change, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if err := writable(s.path); err != nil {
+	if err := Writable(s.path); err != nil {
 		return nil, err
 	}
 	old, err := os.ReadFile(s.path)
@@ -211,7 +211,7 @@ func (s *Store) change(id string, edit func(*NodeFile) error) (*Change, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := writeFile(s.path, out); err != nil {
+	if err := WriteFile(s.path, out); err != nil {
 		return nil, err
 	}
 	prev := s.File()
@@ -294,22 +294,22 @@ func nexts(v any, blocks map[string]json.RawMessage) error {
 	return nil
 }
 
-// writable says why path cannot be replaced here (a new file in its
-// directory, renamed over it), nil if it can.
-func writable(path string) error {
+// Writable says why path cannot be replaced here (a new file in its
+// directory, renamed over it), nil if it can. There need not be one yet.
+func Writable(path string) error {
 	const w = 2 // W_OK
 	if syscall.Access(filepath.Dir(path), w) != nil {
 		return fmt.Errorf("%w: cannot write in %s", ErrReadOnly, filepath.Dir(path))
 	}
-	if syscall.Access(path, w) != nil {
+	if err := syscall.Access(path, w); err != nil && err != syscall.ENOENT {
 		return fmt.Errorf("%w: cannot write %s", ErrReadOnly, path)
 	}
 	return nil
 }
 
-// writeFile replaces path with b: a new file next to it, with the same
+// WriteFile replaces path with b: a new file next to it, with the same
 // mode, renamed over it, so a reader never sees half a file.
-func writeFile(path string, b []byte) error {
+func WriteFile(path string, b []byte) error {
 	mode := os.FileMode(0o600)
 	if st, err := os.Stat(path); err == nil {
 		mode = st.Mode().Perm()

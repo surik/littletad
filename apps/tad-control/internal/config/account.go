@@ -330,4 +330,4 @@ func (s *Store) Scenarios() []string {
 }
 
 // Writable says why the accounts file cannot be changed here, nil if it can.
-func (s *Store) Writable() error { return writable(s.path) }
+func (s *Store) Writable() error { return Writable(s.path) }
