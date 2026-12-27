@@ -217,6 +217,7 @@ node-driven calls through their events (S19).
 | V3 | A call in which nobody spoke leaves nothing behind; a single short word is a message. | `test_voicemail::test_nobody_spoke`, `test_one_short_word_is_a_message_and_a_click_is_not` |
 | V4 | A full mailbox takes no more messages: the scenario goes on at `full`. | `test_voicemail::test_full_mailbox` |
 | V5 | A message is a complete WAV file with a JSON note next to it (caller, called number, time, length), and `recording.done` for the control plane. | `test_voicemail::test_greeting_beep_message` |
+| V6 | A sound file saved on the control plane's page is what the next call hears, on every node that shares the sounds directory, without a restart; deleting it brings back the one that came with the node. The page changes nothing in a directory it cannot write. | `all-in-one::test_own_greeting_from_the_page`, `TestSounds`, `sounds.TestReadOnly` |
 
 ## 9. Gaps to close
 

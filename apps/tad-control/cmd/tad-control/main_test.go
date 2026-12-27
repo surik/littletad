@@ -22,6 +22,7 @@ import (
 	"littletad/tad-control/internal/config"
 	"littletad/tad-control/internal/node"
 	"littletad/tad-control/internal/proto"
+	"littletad/tad-control/internal/sounds"
 	"littletad/tad-control/internal/voicemail"
 )
 
@@ -409,5 +410,89 @@ func TestMessagesDays(t *testing.T) {
 				t.Errorf("%d days: %q on the page: %v", days, text, !want)
 			}
 		}
+	}
+}
+
+// Sounds: listed with who plays them, put there, played, deleted; view only
+// where they cannot be written.
+func TestSounds(t *testing.T) {
+	dir := t.TempDir()
+	store, err := sounds.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	do := func(h http.HandlerFunc, method, name, body string, hdr ...string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, "http://ctl.test/api/sound?name="+url.QueryEscape(name), strings.NewReader(body))
+		for i := 0; i+1 < len(hdr); i += 2 {
+			r.Header.Set(hdr[i], hdr[i+1])
+		}
+		w := httptest.NewRecorder()
+		h(w, r)
+		return w
+	}
+	wav := "RIFF\xa4\x1f\x00\x00WAVEfmt \x10\x00\x00\x00\x01\x00\x01\x00\x40\x1f\x00\x00\x80\x3e\x00\x00\x02\x00\x10\x00data\x80\x1f\x00\x00" + strings.Repeat("ab", 4032)
+	const name = "greeting.wav"
+	for _, c := range []struct {
+		what, method, name, body string
+		hdr                      []string
+		code                     int
+	}{
+		{"none yet", "GET", name, "", nil, 404},
+		{"other site", "POST", name, wav, []string{"Origin", "https://evil.example"}, 403},
+		{"method", "PUT", name, wav, nil, 405},
+		{"no WAV", "POST", name, "hello", nil, 400},
+		{"name", "POST", "../x.wav", wav, nil, 400},
+		{"too big", "POST", name, strings.Repeat("x", int(sounds.MaxBytes)+1), nil, 413},
+		{"saved", "POST", name, wav, nil, 200},
+		{"there", "GET", name, "", nil, 200},
+		{"a part", "GET", name, "", []string{"Range", "bytes=0-3"}, 206},
+	} {
+		if w := do(sound(store), c.method, c.name, c.body, c.hdr...); w.Code != c.code {
+			t.Errorf("%s: %d %q", c.what, w.Code, w.Body)
+		}
+	}
+	page := func() string {
+		s := status{SoundFiles: true, Sounds: store.List(map[string][]string{name: {"voicemail: Greeting"}, "thanks.wav": {"voicemail: thanks"}})}
+		if err := store.ReadOnly(); err != nil {
+			s.SoundsReadOnly = strings.TrimPrefix(err.Error(), "read-only: ")
+		}
+		var b strings.Builder
+		if err := statusPage.ExecuteTemplate(&b, "content", s); err != nil {
+			t.Fatal(err)
+		}
+		return b.String()
+	}
+	has := func(p string, want ...string) {
+		t.Helper()
+		for _, s := range want {
+			if !strings.Contains(p, s) {
+				t.Errorf("page lacks %q", s)
+			}
+		}
+	}
+	has(page(), `data-play="/api/sound?name=greeting.wav"`, "voicemail: Greeting", "Replace…", "Use your own…", "New sound…", "/api/sound/delete?name=greeting.wav")
+	if os.Getuid() != 0 {
+		os.Chmod(dir, 0o555)
+		p := page()
+		has(p, "view only: cannot write in", `data-play="/api/sound?name=greeting.wav"`)
+		if strings.Contains(p, "data-sound=") || strings.Contains(p, "/api/sound/delete") {
+			t.Error("a page for viewing has buttons to change")
+		}
+		if w := do(sound(store), "POST", name, wav); w.Code != 409 {
+			t.Errorf("read-only: %d", w.Code)
+		}
+		os.Chmod(dir, 0o755)
+	}
+	if w := do(deleteSound(store), "POST", name, ""); w.Code != 200 {
+		t.Errorf("delete: %d", w.Code)
+	}
+	if w := do(deleteSound(store), "POST", name, ""); w.Code != 404 {
+		t.Errorf("deleted twice: %d", w.Code)
+	}
+	if w := do(sound(nil), "GET", name, ""); w.Code != 404 {
+		t.Errorf("no directory: %d", w.Code)
+	}
+	if w := do(sound(nil), "POST", name, wav); w.Code != 404 {
+		t.Errorf("no directory, save: %d", w.Code)
 	}
 }

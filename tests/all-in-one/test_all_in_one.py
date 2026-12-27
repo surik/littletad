@@ -11,14 +11,18 @@ import base64
 import email
 import io
 import json
+import math
 import os
+import struct
 import time
 import urllib.error
 import urllib.request
+import wave
 import zipfile
 
 import pytest
 
+from lib import g711
 from lib.sipua import UA
 
 HOST = os.environ.get("TAD_HOST", "caddy")
@@ -27,9 +31,9 @@ AUTH = "Basic " + base64.b64encode(
     ("admin:" + os.environ.get("WEB_PASSWORD", "")).encode()).decode()
 
 
-def get(path, auth=AUTH, method="GET", headers=None):
+def get(path, auth=AUTH, method="GET", headers=None, data=None):
     """(status, body) of a request to the web page."""
-    req = urllib.request.Request(f"http://{HOST}:8080{path}", method=method,
+    req = urllib.request.Request(f"http://{HOST}:8080{path}", method=method, data=data,
                                  headers=dict(headers or {}))
     if auth:
         req.add_header("Authorization", auth)
@@ -176,6 +180,58 @@ def test_answering_machine(node):
         assert get(f"/api/message/audio?{q}")[0] == 404
     finally:
         ua.close()
+
+
+def hears(node, freq):
+    """Is freq (Hz) most of what a caller of the answering machine hears?"""
+    ua = UA(node, NODES[node])
+    try:
+        c = ua.call("voicemail")
+        assert c.invite() == 200
+        t0 = time.monotonic()
+        time.sleep(1.2)
+        pcm = [v for t, pt, p in list(c.rtp.received) if pt == 8 and t > t0 + 0.4
+               for v in g711.decode(p)]
+        c.hangup()
+        assert wait_for(lambda: not calls())
+    finally:
+        ua.close()
+    assert any(pcm), "nothing heard"
+    re = sum(v * math.cos(2 * math.pi * freq * i / 8000) for i, v in enumerate(pcm))
+    im = sum(v * math.sin(2 * math.pi * freq * i / 8000) for i, v in enumerate(pcm))
+    return 2 * (re * re + im * im) / (len(pcm) * sum(v * v for v in pcm)) > 0.8
+
+
+def test_own_greeting_from_the_page():
+    """A greeting saved on the page is played by both nodes at once; deleted,
+    the demo's is back."""
+    def greeting():
+        [s] = [s for s in status()["Sounds"] if s["name"] == "greeting.wav"]
+        return s
+
+    s = greeting()
+    assert not s["own"] and any(u.startswith("voicemail: ") for u in s["uses"]), s
+    assert not status().get("SoundsReadOnly")
+    f = io.BytesIO()
+    with wave.open(f, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(8000)
+        w.writeframes(b"".join(struct.pack("<h", int(9000 * math.sin(2 * math.pi * 700 * i / 8000)))
+                               for i in range(5 * 8000)))
+    url = "/api/sound?name=greeting.wav"
+    assert get(url, auth=None, method="POST", data=f.getvalue())[0] == 401
+    assert not hears("speedport", 700)
+    assert get(url, method="POST", data=b"no sound")[0] == 400
+    assert get(url, method="POST", data=f.getvalue())[0] == 200
+    s = greeting()
+    assert s["own"] and s["duration_ms"] == 5000, s
+    assert get(url) == (200, f.getvalue())
+    for node in NODES:
+        assert hears(node, 700), node
+    assert get("/api/sound/delete?name=greeting.wav", method="POST")[0] == 200
+    assert not greeting()["own"]
+    assert not hears("speedport", 700)
 
 
 def test_pin_conference():

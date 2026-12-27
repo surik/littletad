@@ -34,6 +34,13 @@
 // POSTs from other sites are refused (Origin / Sec-Fetch-Site); anything
 // else about who may use the page is up to a proxy in front (Caddy).
 //
+// With -sounds DIR, the directory the nodes have as their sounds directory,
+// the page lists the sound files the scenarios play, and takes new ones:
+//
+//	GET  /api/sound?name=greeting.wav          the file, if it is there
+//	POST /api/sound?name=greeting.wav          the body (WAV) in its place
+//	POST /api/sound/delete?name=greeting.wav
+//
 // With TAD_SMTP_SERVER and TAD_MAIL_TO every message is mailed too, with its
 // recording (README.md, "Mail"); -mail-test sends a test mail and exits.
 //
@@ -71,6 +78,7 @@ import (
 	"littletad/tad-control/internal/mail"
 	"littletad/tad-control/internal/node"
 	"littletad/tad-control/internal/proto"
+	"littletad/tad-control/internal/sounds"
 	"littletad/tad-control/internal/voicemail"
 )
 
@@ -83,6 +91,7 @@ func main() {
 	heartbeat := flag.Int("heartbeat", 10, "heartbeat interval for nodes, seconds")
 	incoming := flag.Int("incoming-timeout", 2000, "ms a node waits for a decision on a new call")
 	recordings := flag.String("recordings", "", "directory the nodes record into, each in a directory named by its id (voicemail)")
+	soundsDir := flag.String("sounds", "", "directory of your own sound files, the nodes' sounds directory; the page changes them if it can be written")
 	callsFile := flag.String("calls", "", "file to keep the ended calls in (default: none, they are gone after a restart)")
 	callsDays := flag.Int("calls-days", 90, "days a call stays in the -calls file; 0: for ever")
 	messagesDays := flag.String("messages-days", envOr("TAD_MESSAGES_DAYS", "0"), "days a message is kept, heard or not; 0: until it is deleted by hand (default from TAD_MESSAGES_DAYS)")
@@ -123,6 +132,13 @@ func main() {
 	if *recordings != "" {
 		if messages, err = voicemail.Open(*recordings); err != nil {
 			fatal("recordings", err)
+		}
+	}
+
+	var ownSounds *sounds.Store
+	if *soundsDir != "" {
+		if ownSounds, err = sounds.Open(*soundsDir); err != nil {
+			fatal("sounds", err)
 		}
 	}
 
@@ -201,6 +217,7 @@ func main() {
 		s := newStatus(reg, messages)
 		s.MailProblem = mailer.Problem()
 		s.MessagesDays = keepDays
+		s.addSounds(ownSounds, store.File())
 		return s
 	}
 	mux := http.NewServeMux()
@@ -291,6 +308,8 @@ func main() {
 	mux.HandleFunc("/api/messages/export", export(messages))
 	mux.HandleFunc("/api/message/heard", message(messages.SetHeard, "heard"))
 	mux.HandleFunc("/api/message/delete", message(messages.Delete, "deleted"))
+	mux.HandleFunc("/api/sound", sound(ownSounds))
+	mux.HandleFunc("/api/sound/delete", deleteSound(ownSounds))
 	mux.HandleFunc("/favicon.svg", icon("image/svg+xml", []byte(markSVG)))
 	mux.HandleFunc("/favicon.ico", icon("image/png", markPNG)) // asked for by browsers that take no SVG
 	mux.HandleFunc("/apple-touch-icon.png", icon("image/png", markPNG))
@@ -371,6 +390,20 @@ type status struct {
 	// messages are deleted after so many days; 0: they are not
 	MessagesDays int
 	MailProblem  string `json:",omitempty"` // why messages are not mailed
+	// the owner's sound files and those the scenarios play
+	SoundFiles     bool // the control plane has the nodes' sounds directory
+	Sounds         []sounds.Sound
+	SoundsReadOnly string `json:",omitempty"` // why they cannot be changed here
+}
+
+func (s *status) addSounds(store *sounds.Store, cfg *config.File) {
+	if store == nil {
+		return
+	}
+	s.SoundFiles, s.Sounds = true, store.List(cfg.Sounds())
+	if err := store.ReadOnly(); err != nil {
+		s.SoundsReadOnly = strings.TrimPrefix(err.Error(), "read-only: ")
+	}
 }
 
 func newStatus(reg *node.Registry, store *voicemail.Store) status {
@@ -420,6 +453,69 @@ func audio(store *voicemail.Store) http.HandlerFunc {
 		w.Header().Set("Content-Type", "audio/wav")
 		w.Header().Set("Cache-Control", "no-store")
 		http.ServeContent(w, r, "", time.Time{}, f)
+	}
+}
+
+// sound serves one of the owner's sound files (GET) or puts the body in its
+// place (POST). The nodes need not be told: they open it for every call.
+func sound(store *sounds.Store) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		name := r.URL.Query().Get("name")
+		if r.Method == http.MethodGet || r.Method == http.MethodHead {
+			f, err := store.Audio(name)
+			if err != nil {
+				soundError(w, err)
+				return
+			}
+			defer f.Close()
+			w.Header().Set("Content-Type", "audio/wav")
+			w.Header().Set("Cache-Control", "no-store")
+			http.ServeContent(w, r, "", time.Time{}, f)
+			return
+		}
+		if !mayPost(w, r) {
+			return
+		}
+		b, err := io.ReadAll(http.MaxBytesReader(w, r.Body, sounds.MaxBytes))
+		if err != nil {
+			http.Error(w, fmt.Sprintf("the file is too big: %d minutes at most", sounds.MaxDuration/time.Minute), http.StatusRequestEntityTooLarge)
+			return
+		}
+		if err := store.Save(name, b); err != nil {
+			soundError(w, err)
+			return
+		}
+		slog.Info("sound saved", "file", name, "bytes", len(b))
+		w.Write([]byte("saved; the next call plays it\n"))
+	}
+}
+
+func deleteSound(store *sounds.Store) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if !mayPost(w, r) {
+			return
+		}
+		name := r.URL.Query().Get("name")
+		if err := store.Delete(name); err != nil {
+			soundError(w, err)
+			return
+		}
+		slog.Info("sound deleted", "file", name)
+		w.Write([]byte("deleted\n"))
+	}
+}
+
+func soundError(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		http.Error(w, "no such sound", http.StatusNotFound)
+	case errors.Is(err, sounds.ErrInvalid):
+		http.Error(w, err.Error(), http.StatusBadRequest)
+	case errors.Is(err, sounds.ErrReadOnly):
+		http.Error(w, err.Error(), http.StatusConflict)
+	default:
+		slog.Error("sound", "err", err)
+		http.Error(w, "the sound files are not accessible; see the log", http.StatusInternalServerError)
 	}
 }
 

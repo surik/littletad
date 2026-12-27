@@ -25,10 +25,11 @@ USER root
 RUN rm -f /etc/littletad/*
 COPY LICENSE /usr/share/doc/tad-node/
 COPY deploy/all-in-one/node.json /etc/littletad/
-# the user id of the control plane's image: they share the recordings
+# the user id of the control plane's image: they share the recordings and
+# the owner's sound files
 RUN usermod --uid 10001 tad-node \
  && mkdir -p /var/lib/littletad/recordings /var/lib/littletad/sounds && chmod 0755 /var/lib/littletad \
- && chmod 0777 /var/lib/littletad/recordings
+ && chmod 0777 /var/lib/littletad/recordings /var/lib/littletad/sounds
 USER tad-node
 # connection and identity come from TAD_CONTROL_URL and TAD_NODE_ID
 EXPOSE 5060/udp 5060/tcp

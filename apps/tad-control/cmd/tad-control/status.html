@@ -103,7 +103,7 @@
       border: 1px solid var(--line); background: transparent; color: inherit;
       cursor: pointer; white-space: nowrap;
     }
-    a.btn { font-weight: 400; margin-left: auto; }
+    a.btn, button.btn { font-weight: 400; margin-left: auto; }
     button:hover, a.btn:hover { background: var(--card); }
     button.danger { color: var(--dan); border-color: currentColor; }
     button:disabled { opacity: .5; cursor: default; }
@@ -161,22 +161,36 @@
     #editor button { font-size: 13px; padding: .25rem .8rem; }
     #editor button.primary { background: var(--acc); color: #fff; border-color: var(--acc); }
 
-    /* calling somebody into a room */
-    dialog#invite {
+    /* the small dialogs: calling somebody into a room, a sound file */
+    dialog.small-form {
       width: min(24rem, 94vw); padding: 1rem 1.2rem;
       border: 1px solid var(--line); border-radius: 12px; background: var(--bg); color: var(--t);
     }
-    dialog#invite::backdrop { background: #0006; }
-    #invite h3 { margin: 0 0 .6rem; font-size: 1rem; overflow-wrap: anywhere; }
-    #invite label { display: block; margin: 0 0 .7rem; font-size: 13px; color: var(--t2); }
-    #invite input, #invite select {
+    dialog.small-form::backdrop { background: #0006; }
+    .small-form h3 { margin: 0 0 .6rem; font-size: 1rem; overflow-wrap: anywhere; }
+    .small-form label { display: block; margin: 0 0 .7rem; font-size: 13px; color: var(--t2); }
+    .small-form input, .small-form select {
       display: block; width: 100%; margin-top: .2rem; padding: .4rem .6rem; font: inherit; font-size: 16px;
       border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--t);
     }
-    #invite .err { color: var(--dan); margin: 0 0 .7rem; font-size: 13px; overflow-wrap: anywhere; }
-    #invite .btns { display: flex; gap: .5rem; justify-content: flex-end; }
-    #invite button { font-size: 13px; padding: .25rem .8rem; }
-    #invite button.primary { background: var(--acc); color: #fff; border-color: var(--acc); }
+    .small-form .err { color: var(--dan); margin: 0 0 .7rem; font-size: 13px; overflow-wrap: anywhere; }
+    .small-form .btns { display: flex; gap: .5rem; justify-content: flex-end; }
+    .small-form button { font-size: 13px; padding: .25rem .8rem; }
+    .small-form button.primary { background: var(--acc); color: #fff; border-color: var(--acc); }
+    .small-form audio { display: block; width: 100%; height: 2.4rem; margin: 0 0 .7rem; }
+    .small-form [hidden] { display: none; }
+    .small-form .rec { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .7rem; margin: 0 0 .7rem; }
+    .small-form p.muted { margin: 0 0 .7rem; font-size: 13px; }
+    .small-form button.on { background: var(--dan); color: #fff; border-color: var(--dan); }
+
+    /* sounds on a phone: one under the other, the buttons in view */
+    @media (max-width: 48rem) {
+      #sounds th { display: none; }
+      #sounds tr { display: block; padding: .5rem 0; border-bottom: 1px solid var(--line); }
+      #sounds tr:first-child { padding: 0; }
+      #sounds td { display: block; padding: .1rem 0; border: 0; }
+      #sounds td.acts { text-align: left; padding-top: .35rem; }
+    }
 
     /* voicemail: a light for what nobody has heard yet, as on the machine */
     tr.new td:nth-child(-n+2) { font-weight: 600; }
@@ -222,7 +236,7 @@
     </div>
   </dialog>
 
-  <dialog id="invite">
+  <dialog id="invite" class="small-form">
     <form id="in-form">
       <h3 id="in-title"></h3>
       <label>Phone number or SIP address
@@ -233,6 +247,27 @@
       <div class="btns">
         <button type="button" id="in-close">Close</button>
         <button type="submit" id="in-call" class="primary">Call</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="sound" class="small-form">
+    <form id="so-form">
+      <h3 id="so-title"></h3>
+      <p id="so-uses" class="muted"></p>
+      <label id="so-namebox">Name, as scenarios have it
+        <input id="so-name" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="greeting.wav"></label>
+      <div class="rec">
+        <button type="button" id="so-rec">Record</button>
+        <span id="so-recnote" class="muted small"></span>
+      </div>
+      <label>or a sound file
+        <input id="so-file" type="file" accept="audio/*"></label>
+      <audio id="so-audio" controls hidden></audio>
+      <p id="so-err" class="err" role="alert" hidden></p>
+      <div class="btns">
+        <button type="button" id="so-close">Close</button>
+        <button type="submit" id="so-save" class="primary">Save</button>
       </div>
     </form>
   </dialog>
@@ -426,7 +461,7 @@
       heardURL = '';
     });
     audio.addEventListener('error', function () {
-      if (audio.getAttribute('src')) show('the message cannot be played', true);
+      if (audio.getAttribute('src')) show('this cannot be played', true);
     });
     function closePlayer() {
       audio.pause();
@@ -435,6 +470,176 @@
       player.hidden = true;
     }
     document.getElementById('pl-close').addEventListener('click', closePlayer);
+
+    // [data-sound] opens the dialog for one sound file, or a new one (no
+    // name): record it here or choose a file. The browser turns either into
+    // what the nodes play, 16 bit mono at 8 kHz, and lets one hear it first.
+    var RATE = 8000, LONGEST = 300;                 // Hz, s: as package sounds
+    var so = document.getElementById('sound');
+    var soName = document.getElementById('so-name');
+    var soFile = document.getElementById('so-file');
+    var soRec = document.getElementById('so-rec');
+    var soNote = document.getElementById('so-recnote');
+    var soAudio = document.getElementById('so-audio');
+    var soErr = document.getElementById('so-err');
+    var soSave = document.getElementById('so-save');
+    var soWav = null, soTurn = 0, recorder = null, recTimer;
+
+    function soError(text) {
+      soErr.textContent = text || '';
+      soErr.hidden = !text;
+    }
+
+    function soSet(wav) {
+      if (soAudio.getAttribute('src')) URL.revokeObjectURL(soAudio.src);
+      soWav = wav;
+      soAudio.hidden = !wav;
+      soSave.disabled = !wav;
+      if (wav) soAudio.src = URL.createObjectURL(wav);
+      else { soAudio.pause(); soAudio.removeAttribute('src'); }
+    }
+
+    // any audio the browser can read, as a WAV file; louder makes a quiet
+    // recording as loud as the prompts
+    function toWav(blob, louder) {
+      return blob.arrayBuffer()
+        .then(function (b) { return new OfflineAudioContext(1, 1, RATE).decodeAudioData(b); })
+        .then(function (a) {
+          if (a.duration > LONGEST) throw new Error('longer than ' + LONGEST / 60 + ' minutes');
+          var n = a.length, mix = new Float32Array(n), peak = 0, i, c;
+          for (c = 0; c < a.numberOfChannels; c++) {
+            var ch = a.getChannelData(c);
+            for (i = 0; i < n; i++) mix[i] += ch[i] / a.numberOfChannels;
+          }
+          for (i = 0; i < n; i++) peak = Math.max(peak, Math.abs(mix[i]));
+          if (louder && peak < 0.002) throw new Error('nothing was heard: is it the right microphone?');
+          var gain = louder ? Math.min(0.7 / peak, 10) : 1;
+          var v = new DataView(new ArrayBuffer(44 + n * 2));
+          function text(at, s) { for (var k = 0; k < s.length; k++) v.setUint8(at + k, s.charCodeAt(k)); }
+          text(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); text(8, 'WAVEfmt ');
+          v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+          v.setUint32(24, RATE, true); v.setUint32(28, RATE * 2, true);
+          v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+          text(36, 'data'); v.setUint32(40, n * 2, true);
+          for (i = 0; i < n; i++) v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, mix[i] * gain)) * 32767, true);
+          return new Blob([v], {type: 'audio/wav'});
+        });
+    }
+
+    // the last recording or file counts, also when an earlier one takes longer
+    function soTake(blob, louder) {
+      var turn = ++soTurn;
+      soSet(null);
+      soError('');
+      toWav(blob, louder)
+        .then(function (wav) { if (turn === soTurn) soSet(wav); })
+        .catch(function (err) {
+          if (turn === soTurn) soError(err.name === 'EncodingError' ? 'The browser cannot read this file.' : err.message);
+        });
+    }
+
+    function recStop(keep) {
+      if (!recorder) return;
+      var r = recorder;
+      recorder = null;
+      clearInterval(recTimer);
+      soRec.textContent = 'Record again';
+      soRec.classList.remove('on');
+      soFile.disabled = false;
+      soNote.textContent = '';
+      if (!keep) r.ondataavailable = r.onstop = null;
+      r.stop();
+      r.stream.getTracks().forEach(function (t) { t.stop(); });
+    }
+
+    function recStart() {
+      var turn = ++soTurn, parts = [];
+      soSet(null);
+      soError('');
+      soFile.value = '';
+      soRec.disabled = true;
+      navigator.mediaDevices.getUserMedia({audio: {echoCancellation: true, noiseSuppression: true, autoGainControl: true}})
+        .then(function (stream) {
+          if (turn !== soTurn || !so.open) { stream.getTracks().forEach(function (t) { t.stop(); }); return; }
+          var r = new MediaRecorder(stream), began = Date.now();
+          r.ondataavailable = function (e) { parts.push(e.data); };
+          r.onstop = function () { soTake(new Blob(parts, {type: r.mimeType}), true); };
+          r.start();
+          recorder = r;
+          soFile.disabled = true;
+          soRec.classList.add('on');
+          soRec.textContent = 'Stop';
+          soNote.textContent = 'recording, speak now';
+          recTimer = setInterval(function () {
+            var s = Math.floor((Date.now() - began) / 1000);
+            soNote.textContent = 'recording ' + Math.floor(s / 60) + ':' + ('0' + s % 60).slice(-2);
+            if (s >= LONGEST - 1) recStop(true);
+          }, 250);
+        })
+        .catch(function (err) {
+          soError(err.name === 'NotAllowedError' ? 'The browser may not use the microphone: allow it for this page.'
+            : err.name === 'NotFoundError' ? 'There is no microphone.' : 'The microphone does not work: ' + err.message);
+        })
+        .then(function () { soRec.disabled = false; });
+    }
+
+    document.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-sound]');
+      if (!b) return;
+      var name = b.dataset.sound;
+      closePlayer();
+      document.getElementById('so-title').textContent = name || 'New sound';
+      document.getElementById('so-uses').textContent = name ? b.dataset.uses
+        : 'A scenario plays it by its name.';
+      document.getElementById('so-namebox').hidden = !!name;
+      soName.value = name;
+      soName.required = !name;
+      soFile.value = '';
+      soRec.textContent = 'Record';
+      // browsers give the microphone only to pages nobody can have changed on the way
+      var can = navigator.mediaDevices && window.MediaRecorder;
+      soRec.hidden = !can;
+      soNote.textContent = can ? '' : 'Recording works over HTTPS or on localhost only.';
+      soSet(null);
+      soError('');
+      busy++;
+      so.showModal();
+    });
+    so.addEventListener('close', function () {
+      soTurn++;
+      recStop(false);
+      soSet(null);
+      busy--;
+      refresh();
+    });
+    document.getElementById('so-close').addEventListener('click', function () { so.close(); });
+    soRec.addEventListener('click', function () { if (recorder) recStop(true); else recStart(); });
+    soFile.addEventListener('change', function () {
+      var f = soFile.files[0];
+      if (!f) return;
+      if (!soName.value) soName.value = f.name.replace(/\.[^.]*$/, '').replace(/[^A-Za-z0-9_-]+/g, '_').slice(0, 60) + '.wav';
+      soTake(f, false);
+    });
+    document.getElementById('so-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      if (!soWav) return;
+      var name = soName.value.trim();
+      if (!/\.wav$/.test(name)) name += '.wav';
+      if (!soName.required || !app.querySelector('[data-own="' + CSS.escape(name) + '"]') || confirm('Replace your ' + name + '?')) {
+        soError('');
+        soSave.disabled = true;
+        fetch('/api/sound?name=' + encodeURIComponent(name), {method: 'POST', body: soWav})
+          .then(function (r) {
+            return r.text().then(function (t) {
+              if (!r.ok) { soError(t.trim() || r.statusText); return; }
+              so.close();
+              show(t.trim());
+            });
+          })
+          .catch(function () { soError('request failed'); })
+          .then(function () { soSave.disabled = !soWav; });
+      }
+    });
 
     // buttons: POST to data-api, after data-confirm if there is one
     document.addEventListener('click', function (e) {
@@ -504,6 +709,7 @@
     {{if .Voicemail}}<a href="#messages"{{if .NewMessages}} class="new"{{end}}><b>{{.NewMessages}}</b> new message{{if ne .NewMessages 1}}s{{end}}</a>{{end}}
     <a href="#recent">Recent</a>
     <a href="#accounts"{{if lt .Registered .SIPAccounts}} class="bad"{{end}}>{{if .SIPAccounts}}<b>{{.Registered}}/{{.SIPAccounts}}</b> accounts registered{{else}}Accounts{{end}}</a>
+    {{if .SoundFiles}}<a href="#sounds">Sounds</a>{{end}}
     <a href="#nodes"{{if lt .Online (len .Nodes)}} class="bad"{{end}}><b>{{.Online}}/{{len .Nodes}}</b> nodes</a>
   </nav>
   <div class="sp"></div>
@@ -721,6 +927,38 @@
 </details>
 {{end}}
 </section>
+
+{{if .SoundFiles}}
+<section id="sounds">
+<h2>Sounds <span class="muted">what callers hear: yours, or else the file that came with the node{{with .SoundsReadOnly}} · view only: {{.}}{{end}}</span>
+  {{- if not .SoundsReadOnly}}<button class="btn" data-sound="">New sound…</button>{{end}}</h2>
+{{if .Sounds}}
+<div class="wide">
+  <table>
+    <tr><th>File</th><th>Played in</th><th>Length</th><th></th></tr>
+    {{range .Sounds}}
+    <tr>
+      <td><span class="mono"{{if .Own}} data-own="{{.Name}}"{{end}}>{{.Name}}</span>
+        <div class="muted small">{{if .Own}}yours, since <time data-ms="{{.Changed}}">{{moment .ChangedAt}}</time>{{else}}the node’s{{end}}</div></td>
+      <td>{{range .Uses}}<div>{{.}}</div>{{else}}<span class="muted">no scenario</span>{{end}}</td>
+      <td class="nowrap">{{if .Duration}}{{dur .Duration}}{{end}}</td>
+      <td class="acts">
+        {{if .Own}}<button data-play="/api/sound?name={{q .Name}}" data-title="{{.Name}}">Play</button>{{end}}
+        {{if and .Editable (not $.SoundsReadOnly)}}
+        <button data-sound="{{.Name}}" data-uses="{{if .Uses}}Played in {{join .Uses ", "}}.{{end}}">{{if .Own}}Replace…{{else}}Use your own…{{end}}</button>
+        {{if .Own}}<button class="danger" data-api="/api/sound/delete?name={{q .Name}}"
+                data-confirm="Delete your {{.Name}}? If one of that name came with the node, callers hear that one again.">Delete</button>{{end}}
+        {{end}}
+      </td>
+    </tr>
+    {{end}}
+  </table>
+</div>
+{{else}}
+<p class="muted">No sound files, and no scenario plays one.</p>
+{{end}}
+</section>
+{{end}}
 
 <section id="nodes">
 <h2>Nodes</h2>

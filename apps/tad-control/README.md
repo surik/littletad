@@ -77,6 +77,23 @@ something goes wrong on the way the connection is cut, so a script notices:
 curl -fsS -o "messages-$(date +%F).zip" 'localhost:8080/api/messages/export'
 ```
 
+With `-sounds DIR` the page lists the sound files the scenarios play, with the
+blocks that play each, and your own ones: record one in the browser, upload
+one, listen to it, delete it. `DIR` is the nodes' sounds directory
+(`node.sounds_dir`), where a file replaces the one of the same name that came
+with the node; the next call plays it, and nothing has to be restarted. If
+`DIR` cannot be written, the page shows and plays the files only. A name with
+a variable in it (`${...}`) is not listed. The browser turns what it can read
+into the one format taken here, WAV, 16 bit mono at 8 kHz, up to 5 minutes; a
+script has to do that itself:
+
+```sh
+ffmpeg -i greeting.m4a -ac 1 -ar 8000 -c:a pcm_s16le greeting.wav
+curl -X POST --data-binary @greeting.wav 'localhost:8080/api/sound?name=greeting.wav'
+curl -o greeting.wav 'localhost:8080/api/sound?name=greeting.wav'
+curl -X POST 'localhost:8080/api/sound/delete?name=greeting.wav'
+```
+
 With a mail server the control plane mails every message with its recording.
 It is set by the environment: `TAD_SMTP_SERVER` (`host:port`),
 `TAD_SMTP_USER`, `TAD_SMTP_PASSWORD`, `TAD_SMTP_TLS`, `TAD_MAIL_FROM`,

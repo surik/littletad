@@ -6,7 +6,7 @@
 #   docker compose -f compose.yaml -f compose.local.yaml up
 # run-local.sh does. The messages callers leave are in local/recordings,
 # the ended calls in local/calls.jsonl,
-# your own sound files go into local/sounds; make both folders first
+# your own sound files (the page puts them there) in local/sounds; make both folders first
 # (run-local.sh does), or Docker makes them as root. TAD_UID: the user everything runs as. On Linux it must
 # be the owner of local/ (run-local.sh sets it), which nobody else can read.
 services:
@@ -15,7 +15,8 @@ services:
     volumes:
       - ./local:/data
       - ./local/recordings:/var/lib/littletad/recordings
-    command: ["-listen", ":8080", "-accounts", "/data/accounts.json", "-calls", "/data/calls.jsonl", "-recordings", "/var/lib/littletad/recordings"]
+      - ./local/sounds:/var/lib/littletad/sounds
+    command: ["-listen", ":8080", "-accounts", "/data/accounts.json", "-calls", "/data/calls.jsonl", "-recordings", "/var/lib/littletad/recordings", "-sounds", "/var/lib/littletad/sounds"]
   speedport:
     user: "${TAD_UID:-10001}"
     volumes:

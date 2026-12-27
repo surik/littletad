@@ -60,6 +60,11 @@ everything; every container exits with status 0.
 Sound files in scenarios are relative names looked up in
 `/var/lib/littletad/sounds` (yours), then in `/usr/share/littletad/sounds`
 (the prompts of the demo, made by espeak-ng). WAV, 16 bit mono; 8 kHz is best.
+Under "Sounds" on the page you record yours or upload them, in any format your
+browser reads. Recording needs HTTPS or `localhost`: browsers give no other
+page the microphone. The files are in the volume `sounds`. If a deployment of
+yours fills that folder instead, mount it into the control plane read-only
+(`:ro`): then the page plays the files, but does not change them.
 
 ## Published images
 
@@ -114,10 +119,10 @@ machine's address for `PUBLIC_ADDR`, starts the project `tad-local` with
 [compose.local.yaml](compose.local.yaml) and shows whether the nodes were
 configured and the accounts registered (`run-local.sh logs`,
 `run-local.sh stop`). On a Mac it mounts prompts made with `say` over the
-image's. Sound files of your own go into `local/sounds/`: `greeting.wav` there
-replaces the demo's greeting. The messages callers leave are in
-`local/recordings/<node>/voicemail/<mailbox>/`, a WAV and a JSON file each, and
-the calls of the last 90 days in `local/calls.jsonl`.
+image's. Sound files of your own, from the page or put there by hand, are in
+`local/sounds/`: `greeting.wav` there replaces the demo's greeting. The messages
+callers leave are in `local/recordings/<node>/voicemail/<mailbox>/`, a WAV and a
+JSON file each, and the calls of the last 90 days in `local/calls.jsonl`.
 By hand:
 
 ```bash

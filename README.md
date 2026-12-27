@@ -138,10 +138,11 @@ If it does not work:
 Then make it yours. Click the scenario's name on the page: `ring_s` in the
 `answer` block is how long your phones ring first (at most 60 s), and
 `"scenario": "menu.json"` in the node's Config answers with a menu instead
-([docs/scenario.md](docs/scenario.md)). For your own greeting put a WAV
-file (16 bit mono, 8 kHz is best) into `deploy/all-in-one/local/sounds/`: named
-`greeting.wav`, it replaces the one that comes with the demo. The messages are
-WAV files too, in `deploy/all-in-one/local/recordings/`.
+([docs/scenario.md](docs/scenario.md)). For your own greeting go to "Sounds" on
+the page: `greeting.wav`, "Use your own…", then record it or choose a file. The
+browser records on `localhost` or over HTTPS only; from another computer
+upload a file. Your sounds are WAV files in `deploy/all-in-one/local/sounds/`,
+the messages in `deploy/all-in-one/local/recordings/`.
 
 - **A password for the page**, if others share your network: a file
   `deploy/all-in-one/local/web.env` with `WEB_PASSWORD=…`. Never put the page

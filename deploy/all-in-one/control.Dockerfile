@@ -22,7 +22,8 @@ FROM debian:trixie-slim
 # plane marks and deletes them. compose.local.yaml may run them all as
 # another one, which must be able to write into the volume too.
 RUN useradd --system --uid 10001 tad-control \
- && mkdir -p /var/lib/littletad/recordings && chmod 0777 /var/lib/littletad/recordings
+ && mkdir -p /var/lib/littletad/recordings /var/lib/littletad/sounds \
+ && chmod 0777 /var/lib/littletad/recordings /var/lib/littletad/sounds
 COPY --from=build /out/tad-control /usr/local/bin/tad-control
 # to check a mail server's certificate
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
@@ -33,4 +34,4 @@ COPY demo/menu.json demo/conf.json demo/meeting.json demo/support.json demo/offi
 USER tad-control
 EXPOSE 8080
 ENTRYPOINT ["tad-control"]
-CMD ["-listen", ":8080", "-accounts", "/etc/littletad/accounts.json", "-recordings", "/var/lib/littletad/recordings"]
+CMD ["-listen", ":8080", "-accounts", "/etc/littletad/accounts.json", "-recordings", "/var/lib/littletad/recordings", "-sounds", "/var/lib/littletad/sounds"]

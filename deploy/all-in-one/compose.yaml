@@ -17,6 +17,7 @@ x-node: &node
   depends_on: [control]
   volumes:
     - recordings:/var/lib/littletad/recordings
+    - sounds:/var/lib/littletad/sounds:ro
   environment: &node-env
     TAD_CONTROL_URL: ws://control:8080/v1/node
     TAD_LOG_FORMAT: ${TAD_LOG_FORMAT:-json}
@@ -30,6 +31,7 @@ services:
     restart: unless-stopped
     volumes:
       - recordings:/var/lib/littletad/recordings
+      - sounds:/var/lib/littletad/sounds
     environment:
       TAD_LOG_FORMAT: ${TAD_LOG_FORMAT:-json}
       # mail about new messages (README.md, "Mail"); off without a server
@@ -81,3 +83,5 @@ volumes:
   caddy-data:
   # the messages callers left; a directory for each node
   recordings:
+  # your own sound files, put there on the page
+  sounds:
