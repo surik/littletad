@@ -18,6 +18,9 @@
 #define SC_ID_MAX       31      /* block ids, variable names */
 #define SC_BLOCKS_MAX   256
 #define SC_FILES_MAX    16
+/* silence between the answer and the first block: a mobile network opens the
+ * audio a moment after the answer, and the first word would be lost */
+#define SC_ANSWER_PAUSE_MS 500
 #define SC_OPTIONS_MAX  32
 #define SC_KEYS_MAX     32      /* digits of one input, mask length */
 #define SC_ACCEPT_MAX   32
@@ -68,6 +71,7 @@ typedef struct {
     int         next;
 
     unsigned    ring_s;                 /* answer */
+    unsigned    pause_ms;               /* answer: before the next block */
     sc_play_t   play;                   /* message files, menu/input prompt */
 
     sc_option_t *options;               /* menu */

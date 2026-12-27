@@ -740,7 +740,7 @@ static int hours_ring(const scenario_t *sc, int i, char *state)
 
 static void parse_block(ctx_t *c, const cJSON *b, sc_block_t *blk)
 {
-    static const char *const f_answer[] = { "ring_s", "next", NULL };
+    static const char *const f_answer[] = { "ring_s", "pause_ms", "next", NULL };
     static const char *const f_message[] = { "files", "loop", "next", NULL };
     static const char *const f_tone[] = { "tone", "s", "next", "any_key", NULL };
     static const char *const f_room[] = { "room", "role", "muted",
@@ -777,6 +777,8 @@ static void parse_block(ctx_t *c, const cJSON *b, sc_block_t *blk)
         blk->type = SC_ANSWER;
         only(c, b, path, f_answer);
         blk->ring_s = number(c, b, "ring_s", path, 0, 60, 0);
+        blk->pause_ms = number(c, b, "pause_ms", path, 0, 5000,
+                               SC_ANSWER_PAUSE_MS);
         blk->next = target(c, b, "next", path, 1);
     } else if (!strcmp(type, "message")) {
         blk->type = SC_MESSAGE;

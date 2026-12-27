@@ -41,7 +41,8 @@ exists. Where it is optional and absent, the call is hung up at that point.
 - The scenario starts when the call arrives, before it is answered.
 - An `answer` block answers it. Any other block except `wait`, `hangup`
   and `hours` answers the call first if nothing has (200 OK), and starts
-  once the caller has confirmed the answer.
+  after the caller has confirmed the answer and a short pause (`pause_ms` of
+  `answer`).
 - A block runs until it says where to go next. Blocks that never finish on
   their own (`room`, a connected `dial`, `transfer`, a looping `message`)
   hold the call until it ends.
@@ -54,7 +55,13 @@ exists. Where it is optional and absent, the call is hung up at that point.
 | Field | Default | Meaning |
 |---|---|---|
 | `ring_s` | 0 | send 180 Ringing and wait this long (0–60 s) |
+| `pause_ms` | 500 | silence after the answer, before `next` starts (0–5000 ms) |
 | `next` | | then answer (200 OK) and go here |
+
+The pause is for callers from a mobile phone: their network opens the audio a
+moment after the answer, and without it they miss the first word. A key
+pressed in the pause ends it. A call answered by another block has the
+default pause. There is no pause before a `room`.
 
 ### `message`
 

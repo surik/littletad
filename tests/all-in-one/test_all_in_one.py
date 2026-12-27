@@ -132,7 +132,7 @@ def test_office_answers_by_the_hours():
         c = ua.call("office")
         assert c.invite() == 200
         assert wait_for(lambda: any(x["Now"].endswith("(record)") for x in calls()), 12), calls()
-        time.sleep(0.5)
+        time.sleep(1.1)
         assert c.rtp.level(time.monotonic() - 0.4) > 300, "greeting not heard"
         c.hangup()
         assert wait_for(lambda: not calls())
@@ -209,8 +209,8 @@ def hears(node, freq):
         c = ua.call("voicemail")
         assert c.invite() == 200
         t0 = time.monotonic()
-        time.sleep(1.2)
-        pcm = [v for t, pt, p in list(c.rtp.received) if pt == 8 and t > t0 + 0.4
+        time.sleep(1.7)                 # the pause after the answer too
+        pcm = [v for t, pt, p in list(c.rtp.received) if pt == 8 and t > t0 + 0.9
                for v in g711.decode(p)]
         c.hangup()
         assert wait_for(lambda: not calls())

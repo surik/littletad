@@ -27,6 +27,7 @@ typedef struct {
     int                 block;          /* current block, -1: none */
     int                 pending;        /* to run once the call is answered */
     pj_bool_t           resumed;        /* entering it again after the answer */
+    pj_bool_t           pausing;        /* answered, the pause before it */
     unsigned            gen;            /* changes on every block entry */
     pj_bool_t           answer_sent, answered, over;
     pj_bool_t           connected;      /* dial: the callee answered */

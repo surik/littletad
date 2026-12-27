@@ -224,8 +224,8 @@ def test_own_sound_file_replaces_the_stock_one(machine):
     cp, node, ua = machine(env={"TAD_SOUNDS_DIR": "/etc/littletad/own"})
     c, _ = call(cp, ua)
     t0 = time.monotonic()
-    time.sleep(0.8)
-    pcm = [v for t, pt, p in list(c.rtp.received) if pt == 8 and t > t0 + 0.3
+    time.sleep(1.3)                     # the pause after the answer too
+    pcm = [v for t, pt, p in list(c.rtp.received) if pt == 8 and t > t0 + 0.8
            for v in g711.decode(p)]
     assert share(pcm, 8000, 700) > 0.8 and share(pcm, 8000, 440) < 0.1
     c.hangup()

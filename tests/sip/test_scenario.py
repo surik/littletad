@@ -66,6 +66,16 @@ SCENARIOS = {
     "bye": doc("main", {
         "main": {"type": "input", "prompt": PROMPT, "until": "#", "next": "end"},
         "end": {"type": "hangup"}}),
+    # the pause between the answer and the first sound: the default one, one
+    # of its own, none
+    "pause": doc("main", {"main": {"type": "message", **PROMPT}}),
+    "pause_long": doc("answer", {
+        "answer": {"type": "answer", "pause_ms": 2000, "next": "main"},
+        "main": {"type": "input", "prompt": PROMPT, "digits": 1, "next": "out"},
+        "out": to("sip:got-${digits}@example.com")}),
+    "pause_none": doc("answer", {
+        "answer": {"type": "answer", "pause_ms": 0, "next": "main"},
+        "main": {"type": "message", **PROMPT}}),
     # a room for one
     "single": doc("main", {
         "main": {"type": "room", "room": "solo", "max_participants": 1}}),
@@ -165,6 +175,34 @@ def test_many_calls_ended_by_a_key(node_ua):
             c.rtp.send_rfc4733("1#", dur_ms=40, gap_ms=40)
         for c in calls:
             assert c.wait_request("BYE", timeout=5) is not None
+
+
+def first_sound(ua, user):
+    """Seconds from the answer to the first sound."""
+    c = ua.call(user)
+    assert c.invite() == 200
+    t0 = time.monotonic()
+    while c.rtp.level(t0) < 100:
+        assert time.monotonic() - t0 < 4, "no sound"
+        time.sleep(0.01)
+    c.hangup()
+    return time.monotonic() - t0
+
+
+def test_pause_before_the_first_sound(node_ua):
+    assert first_sound(node_ua, "pause_none") < 0.35
+    assert 0.4 < first_sound(node_ua, "pause") < 0.9
+    assert 1.9 < first_sound(node_ua, "pause_long") < 2.4
+
+
+def test_key_in_the_pause_is_not_lost(node_ua):
+    c = node_ua.call("pause_long")
+    assert c.invite() == 200
+    c.rtp.send_rfc4733("7")
+    t0 = time.monotonic()
+    assert refer_user(c) == "got-7"
+    assert time.monotonic() - t0 < 1.5, "the key waited for the end of the pause"
+    c.hangup()
 
 
 def test_silence(node_ua):

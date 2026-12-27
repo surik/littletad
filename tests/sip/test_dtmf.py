@@ -75,6 +75,7 @@ def test_dtmf_mode_filters_methods(make_call):
 
 def test_keypress_stops_prompt(make_call):
     c = answered(make_call)
+    time.sleep(0.6)                     # the pause after the answer
     assert c.rtp.level(time.monotonic() - 0.4) > 1000, "prompt not playing"
     # "2" may still become "2??": the server waits for more digits, silently
     press(c, "rfc", "2")

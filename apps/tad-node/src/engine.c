@@ -379,11 +379,17 @@ static unsigned pause_ms(tad_session_t *s)
     return PAUSE_SHORT_MS;
 }
 
+static void answer_pause_over(tad_session_t *s);
+
 static void on_key(tad_session_t *s, int key)
 {
     engine_state_t *st = ST(s);
-    const sc_block_t *b = current(s);
+    const sc_block_t *b;
 
+    /* pressed before the first sound: do not lose it */
+    if (st->pausing)
+        answer_pause_over(s);
+    b = current(s);
     if (b == NULL || st->pending >= 0)
         return;
     if (b->type == SC_TONE) {
@@ -678,6 +684,27 @@ static void on_play_done(tad_session_t *s, const tad_event_t *ev)
     }
 }
 
+/* The call is answered and the audio had a moment to open: start. */
+static void answer_pause_over(tad_session_t *s)
+{
+    engine_state_t *st = ST(s);
+    int next = st->pending;
+
+    st->pausing = PJ_FALSE;
+    if (st->over || next < 0)
+        return;
+    st->pending = -1;
+    st->resumed = next == st->block;    /* reported already */
+    enter(s, next);
+}
+
+static void answer_pause_fired(pj_timer_heap_t *th, pj_timer_entry *e)
+{
+    PJ_UNUSED_ARG(th);
+    if (!stale(e) && ST((tad_session_t *)e->user_data)->pausing)
+        answer_pause_over(e->user_data);
+}
+
 static void on_dial_ended(tad_session_t *s, int code)
 {
     engine_state_t *st = ST(s);
@@ -718,10 +745,16 @@ static void ivr_on_event(tad_session_t *s, const tad_event_t *ev)
     case TAD_EV_ANSWERED:
         st->answered = PJ_TRUE;
         if (st->pending >= 0 && !st->over) {
-            int next = st->pending;
-            st->pending = -1;
-            st->resumed = next == st->block;    /* reported already */
-            enter(s, next);
+            unsigned ms = b && b->type == SC_ANSWER ? b->pause_ms
+                                                    : SC_ANSWER_PAUSE_MS;
+            /* a caller of a room is in it at once: it may be full now */
+            if (st->sc->blocks[st->pending].type == SC_ROOM)
+                ms = 0;
+            st->pausing = PJ_TRUE;
+            if (ms)
+                timer_start(s, &st->timer, ms, &answer_pause_fired);
+            else
+                answer_pause_over(s);
         }
         break;
 

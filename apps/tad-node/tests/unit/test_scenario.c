@@ -61,6 +61,8 @@ static void test_demo_menu(void)
     }
     CHECK(sc->count == 7);
     CHECK(strcmp(sc->blocks[sc->start].id, "answer") == 0);
+    CHECK(sc->blocks[sc->start].ring_s == 1 &&
+          sc->blocks[sc->start].pause_ms == SC_ANSWER_PAUSE_MS);
 
     b = &sc->blocks[scenario_find(sc, "main")];
     CHECK(b->type == SC_MENU && b->option_count == 3 && b->play.loop);
@@ -355,6 +357,9 @@ static void test_record(void)
     refused(REC(", \"mailbox\": \"\""), "blocks.a.mailbox: a name");
     refused(REC(", \"until\": \"1\""), "blocks.a.until");
     refused(REC(", \"max_s\": 601"), "blocks.a.max_s: a whole number 1..600");
+    refused(DOC("\"a\": {\"type\": \"answer\", \"pause_ms\": 5001, \"next\": \"e\"},"
+                " \"e\": {\"type\": \"hangup\"}"),
+            "blocks.a.pause_ms: a whole number 0..5000");
     refused(REC(", \"prompt\": {\"files\": [\"a\"], \"loop\": true}"),
             "blocks.a.prompt.loop");
     refused(REC(", \"next\": \"nope\""), "blocks.a.next: no block");
