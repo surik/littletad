@@ -12,7 +12,7 @@ over public networks without traditional telephone infrastructure.
 
 *A little phone system you can run yourself.*
 
-> Status: early. The latest release is 0.2.0, and the formats of the
+> Status: early. The latest release is 0.3.0, and the formats of the
 > configuration and of scenarios may still change. `tad-node` runs calls by
 > scenarios ([apps/tad-node](apps/tad-node/README.md)); `tad-control` (a prototype,
 > [apps/tad-control](apps/tad-control/README.md)) talks to nodes over WebSocket
@@ -106,7 +106,7 @@ with Compose, and a router with telephony that lets SIP phones register.
    With the images of the release nothing has to be compiled:
 
    ```bash
-   export TAD_NODE_IMAGE=ghcr.io/surik/tad-node:0.2 TAD_CONTROL_IMAGE=ghcr.io/surik/tad-control:0.2
+   export TAD_NODE_IMAGE=ghcr.io/surik/tad-node:0.3 TAD_CONTROL_IMAGE=ghcr.io/surik/tad-control:0.3
    SKIP_BUILD=1 deploy/all-in-one/run-local.sh
    ```
 
