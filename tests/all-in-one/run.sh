@@ -18,6 +18,12 @@ project="tad-aio-$$"
 if docker compose version >/dev/null 2>&1; then compose=(docker compose); else compose=(docker-compose); fi
 c() { "${compose[@]}" -p "$project" -f "$dir/compose.yaml" -f "$dir/compose.test.yaml" "$@"; }
 
+# the accounts file and its scenarios, for the control plane (another user) to change
+export AIO_DATA="$(mktemp -d "${TMPDIR:-/tmp}/tad-aio.XXXXXX")"
+cp "$here/accounts.json" "$root"/demo/{menu,conf,meeting,support,office,voicemail}.json "$AIO_DATA/"
+chmod 0777 "$AIO_DATA"
+chmod 0666 "$AIO_DATA"/*.json
+
 cleanup() {
   status=$?
   if [ $status -ne 0 ]; then
@@ -25,6 +31,7 @@ cleanup() {
     c logs --tail 60 2>&1 || true
   fi
   c down -v >/dev/null 2>&1 || true
+  rm -rf "${AIO_DATA:?}"
   exit $status
 }
 trap cleanup EXIT

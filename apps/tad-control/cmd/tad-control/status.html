@@ -125,6 +125,8 @@
     .acc.bad { border-color: var(--dan); }
     .acchead { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .7rem; padding: .5rem .75rem; background: var(--card); }
     .acchead .name { font-weight: 600; }
+    .acchead .r { display: flex; gap: .3rem; margin-left: auto; }
+    .acc .why { margin: 0; padding: .4rem .75rem; color: var(--dan); font-size: 13px; }
     .acc th, .acc td { padding-left: .75rem; }
     .acc tr:last-child td { border-bottom: 0; }
     /* the same columns in every card */
@@ -194,6 +196,19 @@
     .small-form .rec { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .7rem; margin: 0 0 .7rem; }
     .small-form p.muted { margin: 0 0 .7rem; font-size: 13px; }
     .small-form button.on { background: var(--dan); color: #fff; border-color: var(--dan); }
+
+    /* a SIP account: the provider on top, then two fields in a row */
+    dialog#account { width: min(30rem, 94vw); }
+    #account .pick:not([hidden]) { display: flex; flex-wrap: wrap; gap: .4rem; margin: 0 0 .7rem; padding: 0; border: 0; }
+    #account .pick label { margin: 0; padding: .25rem .8rem; border: 1px solid var(--line); border-radius: 6px; color: var(--t); cursor: pointer; }
+    #account .pick label:has(:checked) { color: var(--acc); background: var(--accbg); border-color: var(--acc); }
+    #account .pick label:has(:focus-visible) { outline: 2px solid var(--acc); outline-offset: 1px; }
+    #account .pick input { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; opacity: 0; pointer-events: none; }
+    #account .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 .9rem; }
+    #account :is(input, select) { height: 2.4rem; }
+    #account .grid .hint { grid-column: 1 / -1; }
+    #account .rest { border-top: 1px solid var(--line); padding-top: .7rem; }
+    @media (max-width: 30rem) { #account .grid { grid-template-columns: minmax(0, 1fr); } }
 
     /* sounds on a phone: one under the other, the buttons in view */
     @media (max-width: 48rem) {
@@ -290,6 +305,39 @@
         <button type="submit" id="so-save" class="primary">Save</button>
       </div>
     </form>
+  </dialog>
+
+  <dialog id="account" class="small-form">
+    <form id="ac-form" autocomplete="off">
+      <h3 id="ac-title"></h3>
+      <fieldset id="ac-pick" class="pick" aria-label="Provider">
+        <label><input type="radio" name="preset" value="speedport">Speedport</label>
+        <label><input type="radio" name="preset" value="easybell">easybell</label>
+        <label><input type="radio" name="preset" value="other">Other provider</label>
+      </fieldset>
+      <p id="ac-intro" class="muted"></p>
+      <div id="ac-fields" class="grid"></div>
+      <div class="grid rest">
+        <label data-f="scenario"><span>What answers</span><select id="ac-scenario"></select></label>
+        <label data-f="account"><span>Name on this page</span><input id="ac-account" maxlength="64" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+        <label data-f="node"><span>Node</span><select id="ac-node"></select></label>
+      </div>
+      <p id="ac-err" class="err" role="alert" hidden></p>
+      <div class="btns">
+        <button type="button" id="ac-close">Close</button>
+        <button type="submit" id="ac-save" class="primary">Save and register</button>
+      </div>
+    </form>
+    <div id="ac-spare" hidden>
+      <label data-f="user"><span></span><input id="ac-user" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+      <label data-f="login"><span></span><input id="ac-login" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+      <label data-f="password"><span>Password</span><input id="ac-password" type="password" autocomplete="new-password"></label>
+      <label data-f="server"><span></span><input id="ac-server" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+      <label data-f="domain"><span>Domain, if it differs</span><input id="ac-domain" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+      <label data-f="tcp"><span>Transport</span><select id="ac-tcp"><option value="">UDP</option><option value="1">TCP</option></select></label>
+      <label data-f="number"><span>Your number (optional)</span><input id="ac-number" type="tel" autocomplete="off" placeholder="+49 30 1234567"></label>
+      <p data-f="hint" id="ac-hint" class="muted hint"></p>
+    </div>
   </dialog>
 
   <script>
@@ -688,6 +736,150 @@
       }
     });
 
+    // [data-account] opens the form for one SIP account, or a new one (no
+    // name). The provider decides which fields there are, what they are
+    // called and in which order they come; the control plane does the rest.
+    var ac = document.getElementById('account');
+    var acForm = document.getElementById('ac-form');
+    var acErr = document.getElementById('ac-err');
+    var acSave = document.getElementById('ac-save');
+    var acNode = '', acName = '', acAsked = '', acTurn = 0, acWas = {};
+    var PRESETS = {
+      speedport: {
+        fields: ['user', 'server', 'login', 'password'], user: 'Internal number', login: 'User name', server: 'Router address',
+        eg: {user: '**71', login: 'nutzer-1', server: '192.168.2.1'},
+        intro: 'In the router: Telefonie, IP-Telefone, add one. It shows these values.'
+      },
+      easybell: {
+        fields: ['user', 'password', 'server', 'number', 'hint'], user: 'SIP user name', server: 'Server (registrar)',
+        eg: {user: 'K0000000T1', server: ''}, start: 'sip.easybell.de',
+        intro: 'In my.easybell: the SIP login of the number or trunk, and its registrar.',
+        hint: 'The number is needed if easybell sends it with a call (Rufnummernsignalisierung: E.164); with “Benutzername” calls ring here without it. ' +
+          'Several numbers with a scenario each need E.164: add them in the node’s Config after saving.'
+      },
+      other: {
+        fields: ['server', 'domain', 'user', 'password', 'login', 'tcp', 'number', 'hint'],
+        user: 'SIP user name', login: 'Login name, if it differs', server: 'Server (registrar)',
+        eg: {user: '1234567e0', login: '', server: 'sip.example.org'}, intro: '',
+        hint: 'The number, with the country code, is needed if the provider sends it with a call instead of the user name.'
+      }
+    };
+    function ac$(f) { return document.getElementById('ac-' + f); }
+    function acBox(f) { return ac.querySelector('[data-f="' + f + '"]'); }
+
+    function acError(text) {
+      acErr.textContent = text || '';
+      acErr.hidden = !text;
+    }
+
+    function acPreset(name) {
+      var p = PRESETS[name], fields = p.fields, box = ac$('fields');
+      if (acWas.advanced) fields = fields.filter(function (f) { return f !== 'number'; });
+      acForm.elements.preset.value = name;
+      ac$('spare').append.apply(ac$('spare'), Array.from(box.children));
+      box.append.apply(box, fields.map(acBox));
+      ['user', 'login', 'server'].forEach(function (f) {
+        acBox(f).querySelector('span').textContent = p[f] || '';
+        ac$(f).placeholder = p.eg[f] || '';
+      });
+      ac$('login').required = name === 'speedport';
+      ac$('intro').textContent = p.intro;
+      ac$('intro').hidden = !p.intro;
+      ac$('hint').textContent = acWas.advanced ? 'It answers several numbers: change them and their scenarios in the node’s Config.' : p.hint || '';
+      if (!acName) {
+        ac$('server').value = p.start || '';
+        // the first name that is free
+        var base = name === 'other' ? 'provider' : name, id = base;
+        for (var i = 2; app.querySelector('[data-id="' + CSS.escape(id) + '"]'); i++) id = base + i;
+        ac$('account').value = id;
+      }
+    }
+
+    document.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-account]');
+      if (!b) return;
+      var turn = ++acTurn;
+      acNode = b.dataset.node;
+      acName = b.dataset.account;
+      acAsked = '/api/account?node=' + encodeURIComponent(acNode) + '&account=' + encodeURIComponent(acName);
+      ac$('title').textContent = acName || 'New SIP account';
+      acWas = {};
+      acForm.reset();
+      ['user', 'login', 'password', 'server', 'domain', 'number'].forEach(function (f) { ac$(f).value = ''; });
+      ac$('tcp').value = '';
+      acError('');
+      acSave.disabled = true;
+      ac$('pick').hidden = !!acName;
+      acBox('account').hidden = !!acName;
+      acBox('node').hidden = true;
+      acBox('scenario').hidden = false;
+      ac$('password').required = !acName;
+      ac$('password').placeholder = acName ? 'unchanged' : '';
+      ['user', 'server', 'account'].forEach(function (f) { ac$(f).required = true; });
+      acPreset('speedport');
+      busy++;
+      ac.showModal();
+      fetch(acAsked, {cache: 'no-store'})
+        .then(function (r) {
+          return r.text().then(function (t) {
+            if (!r.ok) throw new Error(t.trim() || r.statusText);
+            return JSON.parse(t);
+          });
+        })
+        .then(function (a) {
+          if (turn !== acTurn) return;
+          var list = a.scenarios.map(function (n) { return new Option(n.replace(/\.json$/, ''), n); });
+          if (acName && !a.scenario) list.unshift(new Option('as it is in Config', ''));
+          else if (a.scenario && a.scenarios.indexOf(a.scenario) < 0) list.unshift(new Option(a.scenario, a.scenario));
+          ac$('scenario').replaceChildren.apply(ac$('scenario'), list);
+          ac$('node').replaceChildren.apply(ac$('node'), a.nodes.map(function (n) { return new Option(n, n); }));
+          if (acName) {
+            acWas = a;
+            acPreset(a.preset);
+            ['user', 'login', 'server', 'domain', 'number', 'account'].forEach(function (f) { ac$(f).value = a[f]; });
+            ac$('tcp').value = a.tcp ? '1' : '';
+            ac$('scenario').value = a.scenario;
+            acBox('scenario').hidden = a.advanced;
+          } else {
+            if (a.scenarios.indexOf('voicemail.json') >= 0) ac$('scenario').value = 'voicemail.json';
+            acBox('node').hidden = a.nodes.length < 2;
+          }
+          acSave.disabled = false;
+        })
+        .catch(function (err) { if (turn === acTurn) acError(err.message); });
+    });
+    ac$('pick').addEventListener('change', function (e) { acError(''); acPreset(e.target.value); });
+    ac.addEventListener('close', function () {
+      busy--;
+      refresh();
+    });
+    ac$('close').addEventListener('click', function () { ac.close(); });   // opening clears what was typed
+    acForm.addEventListener('submit', function (e) {
+      e.preventDefault();
+      // fields of another provider, filled in before it was changed, stay out
+      var here = PRESETS[acForm.elements.preset.value].fields, body = {preset: acForm.elements.preset.value};
+      ['user', 'login', 'password', 'server', 'domain', 'number'].forEach(function (f) {
+        body[f] = here.indexOf(f) >= 0 ? ac$(f).value : acWas[f] || '';
+      });
+      body.tcp = here.indexOf('tcp') >= 0 && !!ac$('tcp').value;
+      body.account = ac$('account').value;
+      body.scenario = ac$('scenario').value;
+      var url = acName ? acAsked : '/api/account?node=' + encodeURIComponent(ac$('node').value);
+      acError('');
+      acSave.disabled = true;
+      fetch(url, {method: 'POST', body: JSON.stringify(body)})
+        .then(function (r) {
+          return r.text().then(function (t) {
+            if (!r.ok) { acError(t.trim() || r.statusText); return; }
+            ac$('password').value = '';
+            ac.close();
+            show(t.trim());
+          });
+        })
+        .catch(function () { acError('request failed'); })
+        .then(function () { acSave.disabled = false; });
+    });
+
     // buttons: POST to data-api, after data-confirm if there is one
     document.addEventListener('click', function (e) {
       var b = e.target.closest('button[data-api]');
@@ -764,7 +956,7 @@
 <ul class="problems">
   {{range .}}
   {{if eq .Kind "registration"}}
-  <li>SIP account <b>{{.Account}}</b> on node <b>{{.Node}}</b>: registration failed{{if .Code}}, {{.Code}}{{end}}
+  <li>SIP account <b>{{.Account}}</b> on node <b>{{.Node}}</b>: registration failed{{if .Code}}, {{.Code}}{{end}}{{with why .Code}}: {{.}}{{end}}
     <span class="muted">{{with since .Since}}· for {{.}} {{end}}{{with .Numbers}}· {{join . ", "}} do not ring here{{end}}</span></li>
   {{else if eq .Kind "offline"}}
   <li>Node <b>{{.Node}}</b> is not connected <span class="muted">· its accounts do not ring</span></li>
@@ -921,9 +1113,10 @@
 {{end}}
 
 <section id="accounts">
-<h2>SIP accounts <span class="muted">and the numbers each one answers</span></h2>
+<h2>SIP accounts <span class="muted">{{with .AccountsReadOnly}}view only: {{.}}{{else}}and the numbers each one answers{{end}}</span>
+  <button class="btn" data-account="" data-node=""{{if .AccountsReadOnly}} disabled{{end}}>Add account…</button></h2>
 {{range .Accounts}}{{if not .Local}}
-<div class="acc{{if eq .State "failed"}} bad{{end}}">
+<div class="acc{{if eq .State "failed"}} bad{{end}}" data-id="{{.ID}}">
   <div class="acchead">
     <span class="name"><span class="dot {{if eq .State "registered"}}ok{{else if eq .State "failed"}}bad{{end}}"></span>{{.ID}}</span>
     <span class="muted small">{{.Registrar}}{{if $multi}} · node {{.Node}}{{end}}</span>
@@ -936,7 +1129,15 @@
       {{- if .ExpiresS}} · renews every {{.ExpiresS}} s{{end}}
       {{- with since .Since}} · for {{.}}{{end -}}
     </span>
+    {{if not $.AccountsReadOnly}}
+    <span class="r">
+      <button data-account="{{.ID}}" data-node="{{.Node}}">Edit…</button>
+      <button class="danger" data-api="/api/account/delete?node={{q .Node}}&amp;account={{q .ID}}"
+              data-confirm="Delete the SIP account {{.ID}}? Its numbers do not ring here any more; calls on it go on until they end.">Delete</button>
+    </span>
+    {{end}}
   </div>
+  {{if eq .State "failed"}}{{with why .Code}}<p class="why">{{.}}</p>{{end}}{{end}}
   <div class="wide"><table>
     <tr><th>Answers</th><th>Scenario</th><th>Now</th></tr>
     {{$down := ne .State "registered"}}
@@ -958,7 +1159,7 @@
   <div class="wide"><table>
     <tr><th>Account</th>{{if $multi}}<th>Node</th>{{end}}<th>Answers</th><th>Scenario</th><th>Now</th></tr>
     {{range $.Accounts}}{{if .Local}}{{$a := .}}{{range .Lines}}
-    <tr>
+    <tr data-id="{{$a.ID}}">
       <td class="mono">{{$a.ID}}</td>
       {{if $multi}}<td class="mono">{{$a.Node}}</td>{{end}}
       <td>{{template "answers" .}}</td>

@@ -140,6 +140,21 @@ curl 'localhost:8080/api/node/config?node=ID'
 curl -X POST --data-binary @node.json 'localhost:8080/api/node/config?node=ID'
 ```
 
+SIP accounts are changed only with `-page-password` (or
+`TAD_PAGE_PASSWORD_SET=1`), which says that the proxy in front asks for a
+password: the control plane cannot see that itself. Then the page has a form for
+them, too:
+
+```bash
+curl 'localhost:8080/api/account?node=ID&account=NAME'      # without its password
+curl -X POST --data-binary @form.json 'localhost:8080/api/account?node=ID&account=NAME'   # no account=: a new one
+curl -X POST 'localhost:8080/api/account/delete?node=ID&account=NAME'
+```
+
+A form is what GET returns less `scenarios` and `nodes` (what there is to choose
+from), with `"password"` for a new account; an empty password
+keeps the one in the file as long as the server stays the same.
+
 The page has no login of its own: keep port 8080 private and put a proxy
 with a password in front (the compose stack in deploy/all-in-one has Caddy for that).
 

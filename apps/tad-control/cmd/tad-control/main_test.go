@@ -205,7 +205,7 @@ func TestEditor(t *testing.T) {
 		t.Fatal(err)
 	}
 	reg := node.NewRegistry(node.Config{})
-	h := editor(reg,
+	h := editor(reg, nil,
 		func(r *http.Request) ([]byte, error, error) { return store.Scenario(r.URL.Query().Get("file")) },
 		func(r *http.Request, b []byte) (*config.Change, string, error) {
 			c, err := store.SetScenario(r.URL.Query().Get("file"), b)
@@ -498,5 +498,95 @@ func TestSounds(t *testing.T) {
 	}
 	if w := do(sound(nil), "POST", name, wav); w.Code != 404 {
 		t.Errorf("no directory, save: %d", w.Code)
+	}
+}
+
+// SIP accounts are changed on the page only if it has a password; the
+// answers never hold one.
+func TestAccounts(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "menu.json"), []byte(`{"start":"a","blocks":{"a":{"type":"hangup"}}}`), 0o644)
+	p := filepath.Join(dir, "accounts.json")
+	os.WriteFile(p, []byte(`{"nodes":{"n":{"accounts":[{"account":"a","user":"u","domain":"d","registrar":"sip:d","password":"hush","scenario":"menu.json"}]}}}`), 0o600)
+	store, err := config.Open(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var no error
+	may := func() error { return no }
+	reg := node.NewRegistry(node.Config{})
+	mux := http.NewServeMux()
+	mux.HandleFunc("/api/account", account(reg, store, may))
+	mux.HandleFunc("/api/account/delete", deleteAccount(reg, store, may))
+	mux.HandleFunc("/api/node/config", editor(reg, may,
+		func(r *http.Request) ([]byte, error, error) { return store.Node("n") },
+		func(r *http.Request, b []byte) (*config.Change, string, error) {
+			c, err := store.SetNode("n", b)
+			return c, "n", err
+		}))
+	do := func(method, path, body string, hdr ...string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, "http://ctl.test"+path, strings.NewReader(body))
+		for i := 0; i+1 < len(hdr); i += 2 {
+			r.Header.Set(hdr[i], hdr[i+1])
+		}
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		if strings.Contains(w.Body.String(), "hush") {
+			t.Errorf("%s %s shows the password: %s", method, path, w.Body)
+		}
+		return w
+	}
+	const form = `{"preset":"other","account":"b","user":"v","password":"hush2","server":"e.org","scenario":"menu.json"}`
+
+	no = errNoPassword
+	for _, path := range []string{"/api/account?node=n", "/api/account/delete?node=n&account=a", "/api/node/config?node=n"} {
+		if w := do("POST", path, form); w.Code != 409 || !strings.Contains(w.Body.String(), "WEB_PASSWORD") {
+			t.Errorf("%s without a password: %d %q", path, w.Code, w.Body)
+		}
+	}
+	if w := do("GET", "/api/node/config?node=n", ""); w.Code != 200 || w.Header().Get("X-Read-Only") == "" {
+		t.Errorf("Config without a password: %d %v", w.Code, w.Header())
+	}
+
+	no = nil
+	if w := do("GET", "/api/account?node=n&account=a", ""); w.Code != 200 || !strings.Contains(w.Body.String(), `"scenarios":["menu.json"],"nodes":["n"]`) {
+		t.Errorf("get: %d %q", w.Code, w.Body)
+	}
+	if w := do("GET", "/api/account?node=n&account=x", ""); w.Code != 404 {
+		t.Errorf("no such account: %d", w.Code)
+	}
+	if w := do("POST", "/api/account?node=n", form, "Origin", "https://evil.example"); w.Code != 403 {
+		t.Errorf("cross-site: %d", w.Code)
+	}
+	if w := do("POST", "/api/account?node=n", `{"preset":"other","nonsense":1}`); w.Code != 400 {
+		t.Errorf("unknown field: %d", w.Code)
+	}
+	if w := do("POST", "/api/account?node=n", form); w.Code != 200 {
+		t.Errorf("add: %d %q", w.Code, w.Body)
+	}
+	if w := do("POST", "/api/account?node=n", form); w.Code != 400 || !strings.Contains(w.Body.String(), "already") {
+		t.Errorf("add twice: %d %q", w.Code, w.Body)
+	}
+	if w := do("POST", "/api/account/delete?node=n&account=a", ""); w.Code != 200 {
+		t.Errorf("delete: %d %q", w.Code, w.Body)
+	}
+	if acc, _, _ := store.File().For("n"); len(acc) != 1 || acc[0].Account != "b" {
+		t.Errorf("accounts: %+v", acc)
+	}
+
+	page := func(s status) string {
+		var b strings.Builder
+		if err := statusPage.ExecuteTemplate(&b, "content", s); err != nil {
+			t.Fatal(err)
+		}
+		return b.String()
+	}
+	s := status{Snapshot: node.Snapshot{SIPAccounts: 1, Accounts: []node.AccountView{{ID: "a", Node: "n", Registrar: "d", State: "failed", Code: 403}}}}
+	if html := page(s); !strings.Contains(html, `data-account="a"`) || !strings.Contains(html, "check the user name and the password") {
+		t.Error("no Edit button, or no reason of the failure")
+	}
+	s.AccountsReadOnly = errNoPassword.Error()
+	if html := page(s); strings.Contains(html, `data-account="a"`) || !strings.Contains(html, `data-node="" disabled`) || !strings.Contains(html, "view only: the page has no password") {
+		t.Error("accounts can be changed on a page without a password")
 	}
 }

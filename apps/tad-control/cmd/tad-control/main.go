@@ -41,6 +41,18 @@
 //	POST /api/sound?name=greeting.wav          the body (WAV) in its place
 //	POST /api/sound/delete?name=greeting.wav
 //
+// The page's form for SIP accounts:
+//
+//	GET  /api/account?node=ID&account=NAME     the account, without its password
+//	                                           (no account: a new one), and
+//	                                           what the form offers
+//	POST /api/account?node=ID&account=NAME     the form, as JSON
+//	POST /api/account/delete?node=ID&account=NAME
+//
+// Accounts are changed on the page (there and in a node's Config) only with
+// -page-password (or TAD_PAGE_PASSWORD_SET=1), which says that the proxy asks
+// for one.
+//
 // With TAD_SMTP_SERVER and TAD_MAIL_TO every message is mailed too, with its
 // recording (README.md, "Mail"); -mail-test sends a test mail and exits.
 //
@@ -95,6 +107,7 @@ func main() {
 	callsFile := flag.String("calls", "", "file to keep the ended calls in (default: none, they are gone after a restart)")
 	callsDays := flag.Int("calls-days", 90, "days a call stays in the -calls file; 0: for ever")
 	messagesDays := flag.String("messages-days", envOr("TAD_MESSAGES_DAYS", "0"), "days a message is kept, heard or not; 0: until it is deleted by hand (default from TAD_MESSAGES_DAYS)")
+	pagePassword := flag.Bool("page-password", isSet(os.Getenv("TAD_PAGE_PASSWORD_SET")), "the proxy in front asks for a password: SIP accounts can be changed on the page (default from TAD_PAGE_PASSWORD_SET)")
 	logFormat := flag.String("log-format", envOr("TAD_LOG_FORMAT", "text"), "log lines: text or json (default from TAD_LOG_FORMAT)")
 	mailTest := flag.Bool("mail-test", false, "send a test mail with the TAD_SMTP_… and TAD_MAIL_… settings and exit")
 	showVersion := flag.Bool("version", false, "print the version and exit")
@@ -213,11 +226,21 @@ func main() {
 		},
 	})
 
+	// why SIP accounts cannot be changed on the page
+	mayEdit := func() error {
+		if !*pagePassword {
+			return errNoPassword
+		}
+		return store.Writable()
+	}
 	current := func() status {
 		s := newStatus(reg, messages)
 		s.MailProblem = mailer.Problem()
 		s.MessagesDays = keepDays
 		s.addSounds(ownSounds, store.File())
+		if err := mayEdit(); err != nil {
+			s.AccountsReadOnly = strings.TrimPrefix(err.Error(), "read-only: ")
+		}
 		return s
 	}
 	mux := http.NewServeMux()
@@ -291,13 +314,15 @@ func main() {
 		return fmt.Sprintf("hung up %d call(s)", done), nil
 	}))
 	mux.HandleFunc("/api/room/invite", action(reg, invite))
-	mux.HandleFunc("/api/scenario", editor(reg,
+	mux.HandleFunc("/api/scenario", editor(reg, nil,
 		func(r *http.Request) ([]byte, error, error) { return store.Scenario(r.URL.Query().Get("file")) },
 		func(r *http.Request, b []byte) (*config.Change, string, error) {
 			c, err := store.SetScenario(r.URL.Query().Get("file"), b)
 			return c, "", err
 		}))
-	mux.HandleFunc("/api/node/config", editor(reg,
+	mux.HandleFunc("/api/account", account(reg, store, mayEdit))
+	mux.HandleFunc("/api/account/delete", deleteAccount(reg, store, mayEdit))
+	mux.HandleFunc("/api/node/config", editor(reg, mayEdit,
 		func(r *http.Request) ([]byte, error, error) { return store.Node(r.URL.Query().Get("node")) },
 		func(r *http.Request, b []byte) (*config.Change, string, error) {
 			id := r.URL.Query().Get("node")
@@ -394,6 +419,8 @@ type status struct {
 	SoundFiles     bool // the control plane has the nodes' sounds directory
 	Sounds         []sounds.Sound
 	SoundsReadOnly string `json:",omitempty"` // why they cannot be changed here
+	// why SIP accounts cannot be changed here
+	AccountsReadOnly string `json:",omitempty"`
 }
 
 func (s *status) addSounds(store *sounds.Store, cfg *config.File) {
@@ -655,8 +682,9 @@ const maxEdit = 1 << 20
 // X-Read-Only saying why it cannot be saved here), POST checks and saves
 // it, then sends node.configure again to the nodes (set says which one,
 // "" for all). If a node refuses the new configuration, the old file is
-// put back and sent again, and the answer is the refusal.
-func editor(reg *node.Registry, get func(*http.Request) ([]byte, error, error),
+// put back and sent again, and the answer is the refusal. may, if not nil,
+// says why nothing can be saved now.
+func editor(reg *node.Registry, may func() error, get func(*http.Request) ([]byte, error, error),
 	set func(*http.Request, []byte) (*config.Change, string, error)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method {
@@ -670,6 +698,9 @@ func editor(reg *node.Registry, get func(*http.Request) ([]byte, error, error),
 				http.Error(w, err.Error(), http.StatusInternalServerError)
 				return
 			}
+			if may != nil && ro == nil {
+				ro = may()
+			}
 			w.Header().Set("Content-Type", "application/json")
 			w.Header().Set("Cache-Control", "no-store")
 			if ro != nil {
@@ -681,48 +712,120 @@ func editor(reg *node.Registry, get func(*http.Request) ([]byte, error, error),
 				http.Error(w, "cross-site request refused", http.StatusForbidden)
 				return
 			}
+			if may != nil {
+				if err := may(); err != nil {
+					http.Error(w, err.Error(), http.StatusConflict)
+					return
+				}
+			}
 			b, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxEdit))
 			if err != nil {
 				http.Error(w, err.Error(), http.StatusRequestEntityTooLarge)
 				return
 			}
 			c, id, err := set(r, b)
-			switch {
-			case errors.Is(err, os.ErrNotExist):
-				http.Error(w, "no such file", http.StatusNotFound)
-				return
-			case errors.Is(err, config.ErrReadOnly):
-				http.Error(w, err.Error(), http.StatusConflict)
-				return
-			case err != nil:
-				http.Error(w, err.Error(), http.StatusBadRequest)
-				return
-			}
-			ok, refused := reg.Reconfigure(r.Context(), id)
-			if len(refused) > 0 {
-				var msg []string
-				for n, e := range refused {
-					msg = append(msg, "node "+n+": "+e.Error())
-				}
-				sort.Strings(msg)
-				if err := c.Undo(); err != nil {
-					msg = append(msg, "and the old file could not be put back: "+err.Error())
-				} else {
-					reg.Reconfigure(context.Background(), id)
-					msg = append(msg, "nothing was changed")
-				}
-				http.Error(w, "refused: "+strings.Join(msg, "; "), http.StatusBadGateway)
-				return
-			}
-			slog.Info("api", "path", r.URL.Path, "query", r.URL.RawQuery, "result", "saved", "nodes", ok)
-			if len(ok) == 0 {
-				w.Write([]byte("saved; no node connected to take it\n"))
-				return
-			}
-			fmt.Fprintf(w, "saved; sent to %s\n", strings.Join(ok, ", "))
+			saved(w, r, reg, c, id, err)
 		default:
 			http.Error(w, "GET or POST", http.StatusMethodNotAllowed)
 		}
+	}
+}
+
+// saved answers a change of the configuration (c, or err why there is none):
+// it goes to node id ("": all), or is taken back if a node refuses it.
+func saved(w http.ResponseWriter, r *http.Request, reg *node.Registry, c *config.Change, id string, err error) {
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		http.Error(w, "no such file or account", http.StatusNotFound)
+		return
+	case errors.Is(err, config.ErrReadOnly):
+		http.Error(w, err.Error(), http.StatusConflict)
+		return
+	case err != nil:
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	ok, refused := reg.Reconfigure(r.Context(), id)
+	if len(refused) > 0 {
+		var msg []string
+		for n, e := range refused {
+			msg = append(msg, "node "+n+": "+e.Error())
+		}
+		sort.Strings(msg)
+		if err := c.Undo(); err != nil {
+			msg = append(msg, "and the old file could not be put back: "+err.Error())
+		} else {
+			reg.Reconfigure(context.Background(), id)
+			msg = append(msg, "nothing was changed")
+		}
+		http.Error(w, "refused: "+strings.Join(msg, "; "), http.StatusBadGateway)
+		return
+	}
+	slog.Info("api", "path", r.URL.Path, "query", r.URL.RawQuery, "result", "saved", "nodes", ok)
+	if len(ok) == 0 {
+		w.Write([]byte("saved; no node connected to take it\n"))
+		return
+	}
+	fmt.Fprintf(w, "saved; sent to %s\n", strings.Join(ok, ", "))
+}
+
+var errNoPassword = errors.New("the page has no password (WEB_PASSWORD), so SIP accounts cannot be changed on it")
+
+// account serves the page's form for a SIP account: GET what is in it and
+// what it offers, POST saves it. Neither shows a password.
+func account(reg *node.Registry, store *config.Store, may func() error) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		id, name := r.URL.Query().Get("node"), r.URL.Query().Get("account")
+		if r.Method == http.MethodGet {
+			var out struct {
+				config.Form
+				Scenarios []string `json:"scenarios"`
+				Nodes     []string `json:"nodes"`
+			}
+			if name != "" {
+				var err error
+				if out.Form, err = store.AccountForm(id, name); err != nil {
+					saved(w, r, reg, nil, id, err)
+					return
+				}
+			}
+			out.Scenarios, out.Nodes = store.Scenarios(), store.File().NodeIDs()
+			w.Header().Set("Content-Type", "application/json")
+			w.Header().Set("Cache-Control", "no-store")
+			json.NewEncoder(w).Encode(out)
+			return
+		}
+		if !mayPost(w, r) {
+			return
+		}
+		if err := may(); err != nil {
+			http.Error(w, err.Error(), http.StatusConflict)
+			return
+		}
+		var form config.Form
+		dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxEdit))
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(&form); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		c, err := store.SetAccount(id, name, form)
+		saved(w, r, reg, c, id, err)
+	}
+}
+
+func deleteAccount(reg *node.Registry, store *config.Store, may func() error) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if !mayPost(w, r) {
+			return
+		}
+		if err := may(); err != nil {
+			http.Error(w, err.Error(), http.StatusConflict)
+			return
+		}
+		id := r.URL.Query().Get("node")
+		c, err := store.DeleteAccount(id, r.URL.Query().Get("account"))
+		saved(w, r, reg, c, id, err)
 	}
 }
 
@@ -789,6 +892,9 @@ func envOr(name, def string) string {
 	}
 	return def
 }
+
+// isSet reads an on/off variable: anything but nothing and 0 is on.
+func isSet(v string) bool { return v != "" && v != "0" }
 
 func parseTokens(s string) map[string]string {
 	m := map[string]string{}
@@ -864,6 +970,7 @@ var statusPage = template.Must(template.New("status").Funcs(template.FuncMap{
 	"moment":  func(t time.Time) string { return t.Format("2 Jan 15:04") },
 	"q":       url.QueryEscape,
 	"reason":  reason,
+	"why":     why,
 	"join":    strings.Join,
 	"mark":    func() template.HTML { return template.HTML(markSVG[strings.Index(markSVG, "<svg"):]) },
 	"fill":    fill,
@@ -899,6 +1006,19 @@ func reason(r string, outgoing bool) string {
 		return "transferred"
 	}
 	return r
+}
+
+// why says what the answer to a registration means ("" if it says little).
+func why(code int) string {
+	switch code {
+	case 401, 403, 407:
+		return "the server refuses the login: check the user name and the password"
+	case 404:
+		return "the server does not know this user"
+	case 408, 502, 503, 504:
+		return "the server does not answer: check its address"
+	}
+	return ""
 }
 
 // fill is n of max in percent, for a bar.

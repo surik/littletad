@@ -43,6 +43,8 @@ services:
       TAD_MAIL_TO: ${MAIL_TO:-}
       TAD_PAGE_URL: ${PAGE_URL:-${WEB_DOMAIN:+https://${WEB_DOMAIN:-}}}
       TZ: ${TZ:-}
+      # caddy (below) asks for a password: SIP accounts can be changed on the page
+      TAD_PAGE_PASSWORD_SET: ${WEB_PASSWORD:+1}${WEB_PASSWORD_HASH:+1}
       # messages are deleted after so many days, heard or not; 0: never
       TAD_MESSAGES_DAYS: ${MESSAGES_DAYS:-0}
 

@@ -122,8 +122,9 @@ If it does not work:
 
 - **The page says that the registration failed.** 401 or 403: the user name or
   the password is not the router's. 408: nobody answers at the `registrar`
-  address. Correct the node's Config on the page, or `accounts.json`: that
-  file is read at the start, so `deploy/all-in-one/run-local.sh stop` first,
+  address. Correct the account on the page (Accounts, "Edit…"; the page needs
+  a password for that, see below), or `accounts.json`: that file is read at
+  the start, so `deploy/all-in-one/run-local.sh stop` first,
   then `SKIP_BUILD=1 deploy/all-in-one/run-local.sh`.
 - **Registered, but the machine never answers.** The router has to give calls
   to your number to the new phone, and has to reach this machine: compare the
@@ -136,17 +137,20 @@ If it does not work:
   `deploy/all-in-one/run-local.sh stop` stops everything.
 
 Then make it yours. Click the scenario's name on the page: `ring_s` in the
-`answer` block is how long your phones ring first (at most 60 s), and
-`"scenario": "menu.json"` in the node's Config answers with a menu instead
-([docs/scenario.md](docs/scenario.md)). For your own greeting go to "Sounds" on
+`answer` block is how long your phones ring first (at most 60 s). In the
+account's "Edit…" you choose another scenario: `menu` answers with a menu
+instead ([docs/scenario.md](docs/scenario.md)). For your own greeting go to "Sounds" on
 the page: `greeting.wav`, "Use your own…", then record it or choose a file. The
 browser records on `localhost` or over HTTPS only; from another computer
 upload a file. Your sounds are WAV files in `deploy/all-in-one/local/sounds/`,
 the messages in `deploy/all-in-one/local/recordings/`.
 
-- **A password for the page**, if others share your network: a file
-  `deploy/all-in-one/local/web.env` with `WEB_PASSWORD=…`. Never put the page
-  on the internet without one.
+- **A password for the page**: a file `deploy/all-in-one/local/web.env` with
+  `WEB_PASSWORD='…'` (then start again; the user is `admin`). Without it
+  everybody in your network can listen to the messages, and SIP accounts
+  cannot be changed on the page. Never put the page on the internet without one.
+- **More SIP accounts**: "Add account…" on the page, with what a Speedport, easybell or
+  another provider gives you.
 - **Calls out** ("Call in…" on a room) are off until `dial_allow` in
   `accounts.json` allows numbers; every call costs what your provider
   charges ([apps/tad-control](apps/tad-control/README.md)).

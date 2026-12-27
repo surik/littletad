@@ -39,6 +39,18 @@ gets the old one back, and the file is not changed). Passwords show as
 `********`, which keeps them. Files the control plane cannot write (the
 image's own) open for viewing only.
 
+"Add account…" and "Edit…" under Accounts are a form for the same file. For a
+Speedport and easybell it asks only for what they give you. An account with a
+number answers that number and its SIP user name, since some providers send one
+with a call and some the other (at easybell it is a setting,
+"Rufnummernsignalisierung"). Several numbers with a scenario each, and
+`dial_allow`, are not in the form.
+
+SIP accounts can be changed (there and in a node's Config) only if the page has
+a password. A SIP password is never shown, and has to be entered again when the
+account's server changes: whoever gets to the page cannot have it sent to a
+server of theirs.
+
 ## What runs
 
 | Service | Image | |
@@ -188,7 +200,7 @@ by Caddy; the control plane itself is not published.
 
 | Variable | |
 |---|---|
-| none | HTTP on :8080 without a password: fine on your own machine or LAN |
+| none | HTTP on :8080 without a password: everybody who reaches it can listen to the messages; SIP accounts cannot be changed |
 | `WEB_PASSWORD` | basic auth, user `admin` (`WEB_USER`); hashed with bcrypt at start |
 | `WEB_PASSWORD_HASH` | the same with a hash made beforehand: `docker run --rm -it caddy:2 caddy hash-password` |
 | `WEB_DOMAIN` | HTTPS for this domain on 443 with a Let's Encrypt certificate; a password is required. Its DNS A record must point at the host, and ports 80 and 443 must reach it: add [compose.public.yaml](compose.public.yaml). `WEB_EMAIL` is given to Let's Encrypt for expiry notices |

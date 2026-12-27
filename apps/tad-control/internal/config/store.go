@@ -141,17 +141,45 @@ func (s *Store) Node(id string) ([]byte, error, error) {
 }
 
 // SetNode replaces the part of the accounts file for node id. A password
-// given as Mask is the one the account has in the file. The new file is
-// checked as Load checks it before it is written.
+// given as Mask is the one the account has in the file, unless its server is
+// another one now.
 func (s *Store) SetNode(id string, b []byte) (*Change, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	dec := json.NewDecoder(bytes.NewReader(b))
 	dec.DisallowUnknownFields()
 	var n NodeFile
 	if err := dec.Decode(&n); err != nil {
 		return nil, err
 	}
+	return s.change(id, func(was *NodeFile) error {
+		for i := range n.Accounts {
+			a := &n.Accounts[i]
+			if a.Password != Mask {
+				continue
+			}
+			a.Password = ""
+			for _, o := range was.Accounts {
+				if o.Account != a.Account {
+					continue
+				}
+				if o.Password != "" && (o.Registrar != a.Registrar || o.OutboundProxy != a.OutboundProxy) {
+					return fmt.Errorf("account %q: %w", a.Account, errMoved)
+				}
+				a.Password = o.Password
+			}
+			if a.Password == "" {
+				return fmt.Errorf("account %q: %s is the password of an account the file has; give the password", a.Account, Mask)
+			}
+		}
+		*was = n
+		return nil
+	})
+}
+
+// change has edit change the part of the accounts file for node id. The new
+// file is checked as Load checks it before it is written.
+func (s *Store) change(id string, edit func(*NodeFile) error) (*Change, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if err := writable(s.path); err != nil {
 		return nil, err
 	}
@@ -163,24 +191,12 @@ func (s *Store) SetNode(id string, b []byte) (*Change, error) {
 	if err != nil {
 		return nil, err
 	}
-	was, ok := f.Nodes[id]
+	n, ok := f.Nodes[id]
 	if !ok {
 		return nil, os.ErrNotExist
 	}
-	for i := range n.Accounts {
-		a := &n.Accounts[i]
-		if a.Password != Mask {
-			continue
-		}
-		a.Password = ""
-		for _, o := range was.Accounts {
-			if o.Account == a.Account {
-				a.Password = o.Password
-			}
-		}
-		if a.Password == "" {
-			return nil, fmt.Errorf("account %q: %s is the password of an account the file has; give the password", a.Account, Mask)
-		}
+	if err := edit(&n); err != nil {
+		return nil, err
 	}
 	f.Nodes[id] = n
 	if f.DialAllow == nil {

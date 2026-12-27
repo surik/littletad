@@ -23,6 +23,7 @@ import zipfile
 import pytest
 
 from lib import g711
+from lib.registrar import Registrar
 from lib.sipua import UA
 
 HOST = os.environ.get("TAD_HOST", "caddy")
@@ -232,6 +233,62 @@ def test_own_greeting_from_the_page():
     assert get("/api/sound/delete?name=greeting.wav", method="POST")[0] == 200
     assert not greeting()["own"]
     assert not hears("speedport", 700)
+
+
+def test_account_from_the_page():
+    """An account added with the page's form registers at once and answers its
+    number and its login; a wrong password is reported, a corrected one
+    registers; deleted, it is gone."""
+    reg = Registrar(users={"K0000000T1": "right"})
+    ua = UA("speedport", NODES["speedport"])
+    server = f"{ua.ip}:{reg.port}"
+    url = "/api/account?node=speedport"
+    form = {"preset": "other", "account": "trunk", "user": "K0000000T1", "password": "wrong",
+            "server": server, "number": "+49 30 23125100", "scenario": "voicemail.json"}
+
+    def account():
+        return next((a for a in status()["Accounts"] if a["ID"] == "trunk"), {})
+
+    def post(url, form=None):
+        return get(url, method="POST", data=json.dumps(form or {}).encode())
+
+    try:
+        assert not status().get("AccountsReadOnly")
+        assert get(url, auth=None, method="POST", data=json.dumps(form).encode())[0] == 401
+        code, body = post(url, form)
+        assert code == 200, body
+        assert wait_for(lambda: account().get("State") == "failed", 10), account()
+        assert account()["Code"] in (401, 403)
+
+        code, body = get(url + "&account=trunk")
+        got = json.loads(body)
+        assert code == 200 and "password" not in got and got["number"] == form["number"], got
+        assert "voicemail.json" in got["scenarios"] and "accounts.json" not in got["scenarios"]
+        # the password does not follow to another server
+        code, body = post(url + "&account=trunk", {**form, "password": "", "server": "192.0.2.1"})
+        assert code == 400 and b"password again" in body, body
+        assert post(url + "&account=trunk", {**form, "password": "right"})[0] == 200
+        assert wait_for(lambda: account().get("State") == "registered", 10), account()
+
+        for called in ("+493023125100", "493023125100", "K0000000T1"):
+            c = ua.call(called)
+            assert c.invite() == 200, called
+            assert wait_for(lambda: any(x["Account"] == "trunk" for x in calls())), called
+            c.hangup()
+            assert wait_for(lambda: not calls())
+
+        # what the node refuses is not saved: this number is taken now
+        code, body = post(url, {**form, "account": "again", "user": "other"})
+        assert code == 502 and b"nothing was changed" in body, body
+        assert not [a for a in status()["Accounts"] if a["ID"] == "again"]
+
+        assert post("/api/account/delete?node=speedport&account=trunk")[0] == 200
+        assert not account()
+        assert reg.wait(lambda r: r.authorized and r.expires == 0, 5), "not unregistered"
+        assert ua.call("+493023125100").invite() == 404
+    finally:
+        ua.close()
+        reg.close()
 
 
 def test_pin_conference():
