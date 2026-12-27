@@ -117,9 +117,12 @@ domain, or under CC0 or CC BY 4.0 ([tad-speech](../../apps/tad-speech/README.md)
 ## Published images
 
 Every push to `main` that passes the tests, and every version tag, puts the
-two images of the stack into the GitHub container registry, for amd64 and
+images of the stack into the GitHub container registry, for amd64 and
 arm64 (a Raspberry Pi 4 or 5 with a 64-bit system):
-`ghcr.io/OWNER/tad-node` and `ghcr.io/OWNER/tad-control`, where `OWNER` is the
+`ghcr.io/OWNER/tad-node`, `ghcr.io/OWNER/tad-control` and
+`ghcr.io/OWNER/tad-prompts` (the voice prompts in three languages, for the
+one-file installation; Piper speaks them when the image is built
+(`build.sh prompts`), the image has only the sound files), where `OWNER` is the
 owner of the repository on GitHub, in lower case.
 
 | Tag | |

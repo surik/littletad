@@ -31,6 +31,9 @@ text, not the text.
 | `ru_RU-denis-medium` | Russian | CC0 |
 | `ru_RU-dmitri-medium` | Russian | CC0; made from a voice that learned from the [Hi-Fi TTS dataset](https://www.openslr.org/109/) by NVIDIA (CC BY 4.0) |
 
+The first of each language also speaks the prompts that come with an
+installation ([prompts.Dockerfile](../../deploy/all-in-one/prompts.Dockerfile)).
+
 They are in the image, in `/usr/share/littletad/voices`, each with the `MODEL_CARD` that says
 where it comes from. A directory of your own mounted there replaces them:
 `NAME.onnx` and `NAME.onnx.json` from

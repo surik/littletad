@@ -158,6 +158,8 @@ jobs:
         working-directory: apps/tad-speech
         run: test -z "$(gofmt -l . | tee /dev/stderr)" && go vet ./... && go test -race ./...
       - run: SPEECH=1 SKIP_NODE_BUILD=1 tests/all-in-one/run.sh -q -k "speech or text"
+      - name: The voice prompts by Piper
+        run: deploy/all-in-one/build.sh prompts
 
   publish:
     name: images, ${{ matrix.arch }}
@@ -188,7 +190,7 @@ jobs:
         run: |
           docker load < image.tar.gz
           echo SKIP_NODE_BUILD=1 >> "$GITHUB_ENV"
-      - run: deploy/all-in-one/build.sh
+      - run: deploy/all-in-one/build.sh && deploy/all-in-one/build.sh prompts
       - name: Test the stack
         run: SKIP_BUILD=1 tests/all-in-one/run.sh -q
       - name: Push
@@ -200,8 +202,8 @@ jobs:
         run: |
           version="${GITHUB_REF_NAME#v}"
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          # the node without the demo prompts: sounds come from a volume
-          for local in tad-node:plain tad-control:demo; do
+          # the node without the demo prompts: they are in tad-prompts
+          for local in tad-node:plain tad-prompts:demo tad-control:demo; do
             name="${local%%:*}"
             image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/$name:$version-$ARCH"
             echo "FROM $local" | docker build -t "$image" \
@@ -232,7 +234,7 @@ jobs:
             tags+=("${version%.*}" latest)
           fi
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          for name in tad-node tad-control; do
+          for name in tad-node tad-prompts tad-control; do
             image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/$name"
             args=()
             for t in "${tags[@]}"; do args+=(-t "$image:$t"); done

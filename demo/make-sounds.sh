@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # The voice prompts of the demo scenarios (demo/*.json) in English, German
 # or Russian, as 8 kHz 16-bit mono WAV. The one place the prompt texts
-# live: demo/run.sh, the compose stack build and
+# live: demo/run.sh, the image builds and
 # deploy/all-in-one/run-local.sh use it.
 #
 #   demo/make-sounds.sh [OUT_DIR]                   # default: demo/sounds, English
@@ -11,7 +11,9 @@
 #
 # Engine: macOS `say` when it is there (voices Samantha, Anna, Milena;
 # VOICE=... for another from `say -v '?'`), otherwise espeak-ng with sox
-# (as in the image build). ENGINE=say or ENGINE=espeak picks one.
+# (as in the build of the demo node). ENGINE=say or ENGINE=espeak picks one.
+# ENGINE=piper, with sox: Piper's program (PIPER, default piper_exe) and its
+# voices in the directory PIPER_VOICES, as in deploy/all-in-one/prompts.Dockerfile.
 # OUT_DIR/.lang records the language, so callers can tell when to remake.
 set -euo pipefail
 out="${1:-$(cd "$(dirname "$0")" && pwd)/sounds}"
@@ -22,9 +24,9 @@ if [ -z "$engine" ]; then
   if command -v say >/dev/null 2>&1; then engine=say; else engine=espeak; fi
 fi
 case "$lang" in
-  en) say_voice=Samantha espeak_voice=en-us ;;
-  de) say_voice=Anna     espeak_voice=de ;;
-  ru) say_voice=Milena   espeak_voice=ru ;;
+  en) say_voice=Samantha espeak_voice=en-us piper_voice=en_US-ljspeech-medium ;;
+  de) say_voice=Anna     espeak_voice=de    piper_voice=de_DE-thorsten-medium ;;
+  ru) say_voice=Milena   espeak_voice=ru    piper_voice=ru_RU-denis-medium ;;
   *) echo "PROMPT_LANG must be en, de or ru" >&2; exit 2 ;;
 esac
 voice="${VOICE:-$say_voice}"
@@ -40,7 +42,12 @@ prompt() {
       espeak-ng -v "$espeak_voice" -s 150 -w "$out/$1.raw.wav" "$3"
       sox "$out/$1.raw.wav" -r 8000 -b 16 -c 1 "$out/$1.wav" pad 0 "$2"
       rm "$out/$1.raw.wav" ;;
-    *) echo "ENGINE must be say or espeak" >&2; exit 2 ;;
+    piper)
+      "${PIPER:-piper_exe}" --model "${PIPER_VOICES:?}/${VOICE:-$piper_voice}.onnx" \
+        --output_file "$out/$1.raw.wav" <<<"$3" >/dev/null
+      sox "$out/$1.raw.wav" -b 16 -c 1 "$out/$1.wav" gain -n -3 rate 8000 pad 0 "$2"
+      rm "$out/$1.raw.wav" ;;
+    *) echo "ENGINE must be say, espeak or piper" >&2; exit 2 ;;
   esac
 }
 

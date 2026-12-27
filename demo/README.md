@@ -153,7 +153,7 @@ another PIN to check that rooms are separate. Several bots can join.
 | `node.json` | port 5060/udp, accounts `menu`, `conf`, `meeting`, `office` and `voicemail`, log level 4 to the console |
 | `menu.json`, `conf.json`, `meeting.json`, `office.json`, `voicemail.json` | the scenarios ([format](../docs/scenario.md)); edit and restart to experiment |
 | `accounts.json`, `support.json` | the accounts the control plane sends (`run.sh --remote`), with their scenarios |
-| `make-sounds.sh` | the prompt texts in English, German and Russian (`PROMPT_LANG=en`, `de`, `ru`; English by default) and their synthesis into `sounds/`: `say` on a Mac, espeak-ng elsewhere; also used by the compose stack's node image |
+| `make-sounds.sh` | the prompt texts in English, German and Russian (`PROMPT_LANG=en`, `de`, `ru`; English by default) and their synthesis into `sounds/`: `say` on a Mac, espeak-ng elsewhere; also used by the compose stack's node image, and with Piper by the image `tad-prompts` |
 | `bot.py` | the conference bot, built on the test client in `tests/sip/lib` |
 
 Check a scenario after editing it:
