@@ -408,7 +408,7 @@
       <label id="sc-pinbox">PIN of the conference, 4 to 8 digits
         <input id="sc-pin" inputmode="numeric" pattern="[0-9]{4,8}" title="4 to 8 digits" maxlength="8" autocomplete="off"></label>
       <label id="sc-openbox">Open Monday to Friday
-        <input id="sc-open" autocomplete="off" placeholder="09:00-12:00, 13:00-17:00"></label>
+        <input id="sc-open" autocomplete="off" placeholder="09:00-12:00, 13:00-18:00"></label>
       <p id="sc-hint" class="muted"></p>
       <div id="sc-filebox" class="drop">
         <label>A scenario, .json: choose it or drop it here
@@ -1119,7 +1119,7 @@
       sc$('pin').disabled = !pin;
       sc$('open').required = open;
       var hint = '';
-      if (open) hint = 'Time zone ' + zone + ', as in your browser. The ready announcement says Monday to Friday, nine to five: with other hours, put your own after_hours.wav under Sounds.';
+      if (open) hint = 'Time zone ' + zone + ', as in your browser. The ready announcement says Monday to Friday, nine to six: with other hours, put your own after_hours.wav under Sounds.';
       else if (pin && sc$('pin').value.length > 4) hint = 'The ready announcement asks for four digits: put your own enter_pin.wav under Sounds.';
       sc$('hint').textContent = hint;
       sc$('hint').hidden = !hint;
@@ -1147,7 +1147,7 @@
       scForm.reset();
       scForm.elements.from.value = 'ready';
       scForm.elements.kind.value = 'voicemail';
-      sc$('open').value = '09:00-17:00';
+      sc$('open').value = '09:00-18:00';
       sc$('filename').textContent = scDoc = '';
       sc$('save').disabled = scNamed = false;
       scSay('');

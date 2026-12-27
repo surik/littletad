@@ -365,7 +365,7 @@ def test_scenario_from_the_page():
         assert not status().get("ScenariosReadOnly")
         assert get("/api/scenario/add", auth=None, method="POST", data=b"{}")[0] == 401
         assert post("/api/scenario/add", {"kind": "conference", "name": "x", "pin": "1"})[0] == 400
-        ready = {"voicemail": {}, "hours": {"open": "09:00-17:00", "zone": "Europe/Berlin"},
+        ready = {"voicemail": {}, "hours": {"open": "09:00-18:00", "zone": "Europe/Berlin"},
                  "menu": {"pin": "4711"}, "conference": {"pin": "47110"}}
         url = account
         for kind, more in ready.items():

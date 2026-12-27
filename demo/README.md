@@ -63,7 +63,7 @@ A phone in the same Wi-Fi network works as a second participant.
 |---|---|
 | 1 | the operator (below); busy, no answer for 20 s or nobody there: the answering machine |
 | 2 | conference: enter a four-digit PIN |
-| 3 | the opening hours, and whether we are open now (Monday to Friday 9–17, Berlin time), then back to the menu |
+| 3 | the opening hours, and whether we are open now (Monday to Friday 9–18, Berlin time), then back to the menu |
 | 4 | the answering machine: leave a message; say nothing and you are back in the menu |
 | 5 | how the line answers outside its opening hours: leave a message, or say nothing and you are back in the menu |
 | 0 | goodbye and hang up |
@@ -99,7 +99,7 @@ carries two outside calls at a time, so the third phone should call from inside
 status page shows the room `meeting` with three members.
 
 `sip:office@…` (`office.json`) is a line with opening hours, Monday to Friday
-9–17, Berlin time. Open, it says hello and calls the operator; nobody there,
+9–18, Berlin time. Open, it says hello and calls the operator; nobody there,
 the caller leaves a message. Closed, it says when we are open and takes a
 message, on public holidays with other words. Holidays that move, like
 Easter, are listed with their year: `office.json` has the nationwide ones of

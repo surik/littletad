@@ -294,8 +294,8 @@ with other words on holidays, is `demo/office.json`.
     "operator": {"type": "dial", "uri": "sip:operator@127.0.0.1:5070", "timeout_s": 20, "failed": "message"},
     "hours": {
       "type": "hours", "timezone": "Europe/Berlin",
-      "week": {"mon": ["09:00-17:00"], "tue": ["09:00-17:00"], "wed": ["09:00-17:00"],
-               "thu": ["09:00-17:00"], "fri": ["09:00-17:00"]},
+      "week": {"mon": ["09:00-18:00"], "tue": ["09:00-18:00"], "wed": ["09:00-18:00"],
+               "thu": ["09:00-18:00"], "fri": ["09:00-18:00"]},
       "holidays": ["01-01", "05-01", "10-03", "12-25", "12-26"],
       "open": "open", "closed": "closed"
     },
