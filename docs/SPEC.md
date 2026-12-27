@@ -47,7 +47,7 @@ out; for what is not given the default applies.
 | `node.bind` | 0.0.0.0 | address for SIP and RTP sockets |
 | `node.port` | 5060 | SIP port (UDP and TCP) |
 | `node.transport` | udp | `udp`, `tcp` or `udp+tcp`; anything else is an error |
-| `node.public_addr` | — | address written into Contact, Via and SDP (behind NAT, in Docker); default: the bound address as pjsua sees it |
+| `node.public_addr` | — | address written into Contact, Via and SDP (behind NAT, in Docker); default: the bound address as pjsua sees it. Whatever it is, a UDP request is answered to the address and port it came from, also without `rport` in its Via |
 | `node.vad` | false | `true` or `false` |
 | `node.recordings_dir` | `./` | directory for recordings |
 | `node.sounds_dir` | `/var/lib/littletad/sounds` | your own sound files (M6) |

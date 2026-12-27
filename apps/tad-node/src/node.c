@@ -403,6 +403,27 @@ static void on_signal(int sig)
     stop_requested = 1;
 }
 
+/* Answer a UDP request to where it came from, also when its Via has no
+ * "rport": the port in the Via is then used otherwise (RFC 3261, 18.2.2), and
+ * nobody is there when a NAT or Docker's port mapping changed the source.
+ * Some home routers send no rport. */
+static pj_bool_t reply_to_source(pjsip_rx_data *rdata)
+{
+    pjsip_via_hdr *via = rdata->msg_info.via;
+
+    if (!PJSIP_TRANSPORT_IS_RELIABLE(rdata->tp_info.transport) &&
+        via->rport_param < 0 && via->sent_by.port != rdata->pkt_info.src_port)
+        via->rport_param = rdata->pkt_info.src_port;
+    return PJ_FALSE;                    /* the other modules handle it */
+}
+
+static pjsip_module reply_to_source_module = {
+    .name = { "mod-tad-reply", 13 },
+    .id = -1,
+    .priority = PJSIP_MOD_PRIORITY_TSX_LAYER - 1,
+    .on_rx_request = &reply_to_source,
+};
+
 static int add_transport(pjsip_transport_type_e type, const tad_settings_t *s,
                          pjsua_transport_id *id)
 {
@@ -499,6 +520,11 @@ int node_start(const tad_settings_t *in)
 
     if (pjsua_init(&ua, &log, &media) != PJ_SUCCESS) {
         PJ_LOG(1, (THIS_FILE, "cannot initialise pjsua"));
+        return -1;
+    }
+    if (pjsip_endpt_register_module(pjsua_get_pjsip_endpt(),
+                                    &reply_to_source_module) != PJ_SUCCESS) {
+        PJ_LOG(1, (THIS_FILE, "cannot set up SIP replies"));
         return -1;
     }
     pjsip_tsx_set_timers(s->t1, s->t2, s->t4, 64 * s->t1);

@@ -10,6 +10,17 @@ def test_options(ua):
     assert "tad-node" in (r.get("Server") or r.get("User-Agent") or "")
 
 
+def test_answers_go_to_where_the_request_came_from(ua, make_call):
+    # a router that sends no rport, behind a NAT: its Via names a port where
+    # nobody listens
+    ua.via = f"{ua.ip}:9"
+    assert ua.options().code == 200
+    c = make_call("hold")
+    assert c.invite() == 200
+    time.sleep(1)
+    assert c.rtp.packets() > 20, "no RTP from the server"
+
+
 def test_unknown_user_is_rejected(make_call):
     c = make_call("nobody", rtp=False)
     assert c.invite() == 404

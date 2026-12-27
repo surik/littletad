@@ -72,6 +72,7 @@ class UA:
         self.sock.bind((self.ip, local_port))
         self.sock.settimeout(0.2)
         self.port = self.sock.getsockname()[1]
+        self.via = f"{self.ip}:{self.port};rport"   # what our Via says
         self.calls = {}                    # Call-ID -> Call
         self.responses = queue.Queue()     # responses to out-of-dialog requests
         self.incoming = queue.Queue()      # answered incoming calls
@@ -210,7 +211,7 @@ class UA:
               to_tag=None, headers=None, body="", ctype=None, branch=None,
               cseq_method=None):
         lines = [f"{method} {ruri} SIP/2.0",
-                 f"Via: SIP/2.0/UDP {self.ip}:{self.port};branch={branch or 'z9hG4bK' + _rand()};rport",
+                 f"Via: SIP/2.0/UDP {self.via};branch={branch or 'z9hG4bK' + _rand()}",
                  "Max-Forwards: 70",
                  f"From: <sip:tester@{self.ip}:{self.port}>;tag={from_tag}",
                  f"To: <{to_uri}>" + (f";tag={to_tag}" if to_tag else ""),
@@ -248,6 +249,7 @@ class TcpUA(UA):
             self.listener = socket.create_server((self.ip, 0))
             self.port = self.listener.getsockname()[1]
             threading.Thread(target=self._accept, daemon=True).start()
+        self.via = f"{self.ip}:{self.port};rport"
 
     def _accept(self):
         while True:
