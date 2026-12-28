@@ -17,6 +17,10 @@
 #   WEB_PORT=8080                 the page's port
 #   WEB_DOMAIN=pbx.example.org    HTTPS with a certificate from Let's Encrypt
 #                                 (also remove the two # at "ports" below)
+#   COMPOSE_PROFILES=speech       sounds from text on the page, spoken by Piper;
+#                                 takes 250 MB of memory while it speaks
+#   SPEECH_LANG=de,en             its voices, 60 MB each: en, de, ru
+#                                 (else that of PROMPT_LANG)
 #   TAD_VERSION=0.4               stay with one version; else the newest
 name: littletad
 
@@ -34,7 +38,9 @@ services:
       TAD_PAGE_PASSWORD_SET: "1" # caddy, below, asks for it
       TAD_PAGE_URL: ${WEB_DOMAIN:+https://${WEB_DOMAIN:-}}
       TAD_MESSAGES_DAYS: ${MESSAGES_DAYS:-0}
+      TAD_SPEECH_URL: ${COMPOSE_PROFILES:+http://speech:8090}
       TZ: ${TZ:-}
+    networks: [default, speech]
     volumes:
       - config:/var/lib/littletad/config
       - recordings:/var/lib/littletad/recordings
@@ -50,6 +56,32 @@ services:
       PROMPT_LANG: ${PROMPT_LANG:-en}
     volumes:
       - prompts:/out
+
+  # speech from text, if .env asks for it: loads the voices that are not there
+  # yet, and exits
+  voices:
+    profiles: [speech]
+    image: ${TAD_SPEECH_IMAGE:-ghcr.io/surik/tad-speech:${TAD_VERSION:-latest}}
+    restart: "no"
+    logging: {driver: local}
+    command: ["-get", "${SPEECH_LANG:-${PROMPT_LANG:-en}}"]
+    volumes:
+      - voices:/usr/share/littletad/voices
+
+  # speaks
+  speech:
+    profiles: [speech]
+    image: ${TAD_SPEECH_IMAGE:-ghcr.io/surik/tad-speech:${TAD_VERSION:-latest}}
+    restart: unless-stopped
+    logging: {driver: local}
+    depends_on:
+      voices: {condition: service_completed_successfully}
+    environment:
+      TAD_LOG_FORMAT: ${TAD_LOG_FORMAT:-text}
+    volumes:
+      - voices:/usr/share/littletad/voices:ro
+    mem_limit: 512m
+    networks: [speech]
 
   # takes the calls
   node:
@@ -166,9 +198,15 @@ services:
         caddy fmt --overwrite /tmp/Caddyfile 2>/dev/null || true
         exec caddy run --adapter caddyfile --config /tmp/Caddyfile
 
+networks:
+  # no way out: what is spoken stays on this machine
+  speech:
+    internal: true
+
 volumes:
   config:      # your SIP accounts, scenarios, mail settings
   recordings:  # the messages callers left
   sounds:      # your own sound files
   prompts:     # the voice prompts
+  voices:      # for speech from text
   caddy-data:

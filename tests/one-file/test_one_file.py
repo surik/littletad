@@ -14,12 +14,12 @@ from lib.sipua import UA
 AUTH = "Basic " + base64.b64encode(("admin:" + os.environ["WEB_PASSWORD"]).encode()).decode()
 
 
-def web(path, data=None, auth=AUTH):
+def web(path, data=None, auth=AUTH, timeout=5):
     req = urllib.request.Request("http://caddy:8080" + path, data=data and json.dumps(data).encode())
     if auth:
         req.add_header("Authorization", auth)
     try:
-        with urllib.request.urlopen(req, timeout=5) as r:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
             return r.status, r.read()
     except urllib.error.HTTPError as e:
         return e.code, e.read()
@@ -84,3 +84,12 @@ def test_again_with_new_containers():
     assert wait_for(account, 30), status()
     s = status()
     assert len(s["Messages"]) == 1 and len(s["Recent"]) == 1, s
+    assert not s["Speech"]
+
+
+def test_speech_switched_on():
+    assert wait_for(lambda: web("/api/speech")[0] == 200, 30), web("/api/speech")
+    voices = [v["id"] for v in json.loads(web("/api/speech")[1])["voices"]]
+    assert voices == ["de_DE-thorsten-medium"]
+    code, wav = web("/api/speech", {"text": "Guten Tag.", "voice": voices[0], "pace": 1}, timeout=60)
+    assert code == 200 and wav[:4] == b"RIFF" and len(wav) > 20000, wav[:200]

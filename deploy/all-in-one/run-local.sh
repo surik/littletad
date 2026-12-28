@@ -86,13 +86,13 @@ if [ -z "${SKIP_BUILD:-}" ]; then
   echo "==> building the images"
   QUIET=1 "$here/build.sh" >/dev/null
   if [ -n "${SPEECH:-}" ]; then
-    echo "==> building the speech image (the first time it downloads 400 MB)"
+    echo "==> building the speech image (the first time it builds Piper, a few minutes)"
     QUIET=1 "$here/build.sh" speech >/dev/null
   fi
 fi
 prompts="image (espeak-ng)"
 # every service but these is a node
-nodes="$(c config --services | grep -vxE 'control|caddy|speech' | sort)"
+nodes="$(c config --services | grep -vxE 'control|caddy|speech|voices' | sort)"
 [ -n "$nodes" ] || { echo "no nodes in the stack" >&2; exit 1; }
 
 # On a Mac the prompts made with `say` (demo/make-sounds.sh) sound better
@@ -126,13 +126,14 @@ if [ -f "$local_dir/mail.env" ]; then
   set -a; . "$local_dir/mail.env"; set +a
 fi
 
+if [ -n "${SPEECH:-}" ]; then echo "==> the first start loads the voices, 60 MB each"; fi
 echo "==> starting $project, nodes: $(echo $nodes), public address $addr, prompts: $prompts"
 c up -d --remove-orphans >/dev/null
 
 # wait for the nodes: configured by the control plane
 for _ in $(seq 80); do
   if [ "$(c logs 2>&1 | grep -c "configured:")" -ge "$(echo "$nodes" | wc -l)" ]; then break; fi
-  if [ -n "$(c ps --status exited -q 2>/dev/null)" ]; then
+  if c ps -a --status exited --format '{{.Service}}' 2>/dev/null | grep -qvx voices; then
     echo "a container stopped:" >&2; c logs --tail 30 >&2; exit 1
   fi
   sleep 0.5

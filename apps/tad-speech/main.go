@@ -10,6 +10,8 @@
 //	GET  /healthz
 //
 // Only the control plane talks to it: it asks nobody who they are.
+//
+// With -get it loads voices into their directory instead, and exits.
 package main
 
 import (
@@ -47,25 +49,37 @@ func main() {
 	listen := flag.String("listen", ":8090", "address to listen on")
 	piper := flag.String("piper", "piper", "Piper's program")
 	voices := flag.String("voices", "/usr/share/littletad/voices", "directory with the voices, NAME.onnx and NAME.onnx.json each")
+	want := flag.String("get", "", "load these voices into that directory and exit: languages (en, de, ru) or names, with commas")
 	logFormat := flag.String("log-format", envOr("TAD_LOG_FORMAT", "text"), "log lines: text or json (default from TAD_LOG_FORMAT)")
 	flag.Parse()
 	if err := setupLog(*logFormat); err != nil {
 		fmt.Fprintln(os.Stderr, "speech:", err)
 		os.Exit(2)
 	}
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+	if *want != "" {
+		list, err := choose(*want)
+		if err == nil {
+			err = get(ctx, source, *voices, list)
+		}
+		if err != nil {
+			slog.Error("voices", "err", err)
+			os.Exit(1)
+		}
+		return
+	}
 	s := newSpeaker(*piper, *voices)
 	list, err := s.voices()
 	if err == nil && len(list) == 0 {
-		err = errors.New("there are none in " + *voices)
+		err = errors.New("there are none in " + *voices + ": get some with -get")
 	}
 	if err != nil {
 		slog.Error("voices", "err", err)
 		os.Exit(1)
 	}
 
-	// what is being spoken at the end is given up: nobody can hear it any more
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
-	defer stop()
+	// what is being spoken when ctx ends is given up: nobody can hear it any more
 	srv := &http.Server{Addr: *listen, Handler: s.handler(ctx), ReadHeaderTimeout: 10 * time.Second}
 	go func() {
 		slog.Info("listening", "version", version, "addr", *listen, "voices", len(list))

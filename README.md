@@ -133,6 +133,9 @@ upload a file.
 - **SIP providers and trunks** work without a router in between:
   [accounts.example.json](deploy/all-in-one/accounts.example.json) has one,
   [deploy/all-in-one](deploy/all-in-one/README.md) explains the fields.
+- **Sounds from text**, without your own voice: `COMPOSE_PROFILES=speech` in `.env`, then
+  `docker compose up -d`. "From text" is then under "New sound…" on the page. It
+  loads a voice of 60 MB and speaks on your machine.
 - **HTTPS**, days a message is kept and other settings: at the top of
   `compose.yaml`.
 

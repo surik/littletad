@@ -6,18 +6,35 @@
 #   docker compose -f compose.yaml -f compose.speech.yaml up
 # or SPEECH=1 run-local.sh. It takes about 250 MB of memory while it
 # speaks; without it everything else works.
+#   SPEECH_LANG=de        the voices to load, 60 MB each: en, de, ru, or names
 services:
   control:
     environment:
       TAD_SPEECH_URL: http://speech:8090
     networks: [default, speech]
+  # loads the voices that are not there yet, and exits
+  voices:
+    image: ${TAD_SPEECH_IMAGE:-tad-speech:demo}
+    restart: "no"
+    command: ["-get", "${SPEECH_LANG:-en,de,ru}"]
+    environment:
+      TAD_LOG_FORMAT: ${TAD_LOG_FORMAT:-json}
+    volumes:
+      - voices:/usr/share/littletad/voices
   speech:
     image: ${TAD_SPEECH_IMAGE:-tad-speech:demo}
     restart: unless-stopped
+    depends_on:
+      voices: {condition: service_completed_successfully}
     environment:
       TAD_LOG_FORMAT: ${TAD_LOG_FORMAT:-json}
+    volumes:
+      - voices:/usr/share/littletad/voices:ro
     mem_limit: 512m
     networks: [speech]
+
+volumes:
+  voices:
 
 networks:
   # no way out: what is spoken stays on this machine

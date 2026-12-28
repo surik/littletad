@@ -108,11 +108,15 @@ does not need the container, and you may stop it once your sounds are made.
 The speech is made by [Piper](https://github.com/OHF-Voice/piper1-gpl)
 (GPL-3.0-or-later) on your machine. The container is on a network without a way
 out, so the text stays there. It takes about 250 MB of memory
-while it speaks, next to none otherwise, and 850 MB of disk; the first build
-downloads about 400 MB. On a server too small for it, make the
-sounds at home and upload them there. The image is not published: you build it.
+while it speaks, next to none otherwise. On a server too small for it, make the
+sounds at home and upload them there.
 
-The voices are `ljspeech` and `norman` (English), `thorsten` (German), `denis`
+The voices are not in the image: at the first start a container of its own loads
+them from Hugging Face into the volume `voices`, 60 MB each, and exits.
+`SPEECH_LANG` says which: languages or names, with commas (`de`,
+`en_US-ljspeech-medium,ru`); without it all of these.
+
+There are `ljspeech` and `norman` (English), `thorsten` (German), `denis`
 and `dmitri` (Russian). The recordings they learned from are in the public
 domain, or under CC0 or CC BY 4.0 ([tad-speech](../../apps/tad-speech/README.md)).
 
@@ -121,7 +125,8 @@ domain, or under CC0 or CC BY 4.0 ([tad-speech](../../apps/tad-speech/README.md)
 Every push to `main` that passes the tests, and every version tag, puts the
 images of the stack into the GitHub container registry, for amd64 and
 arm64 (a Raspberry Pi 4 or 5 with a 64-bit system):
-`ghcr.io/OWNER/tad-node`, `ghcr.io/OWNER/tad-control` and
+`ghcr.io/OWNER/tad-node`, `ghcr.io/OWNER/tad-control`,
+`ghcr.io/OWNER/tad-speech` (speech from text, without its voices) and
 `ghcr.io/OWNER/tad-prompts` (the voice prompts in three languages, for the
 one-file installation; Piper speaks them when the image is built
 (`build.sh prompts`), the image has only the sound files), where `OWNER` is the

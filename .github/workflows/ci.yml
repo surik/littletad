@@ -190,7 +190,7 @@ jobs:
         run: |
           docker load < image.tar.gz
           echo SKIP_NODE_BUILD=1 >> "$GITHUB_ENV"
-      - run: deploy/all-in-one/build.sh && deploy/all-in-one/build.sh prompts
+      - run: deploy/all-in-one/build.sh && deploy/all-in-one/build.sh prompts && deploy/all-in-one/build.sh speech
       - name: Test the stack
         run: SKIP_BUILD=1 tests/all-in-one/run.sh -q
       - name: Test the installation with one file
@@ -205,7 +205,7 @@ jobs:
           version="${GITHUB_REF_NAME#v}"
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           # the node without the demo prompts: they are in tad-prompts
-          for local in tad-node:plain tad-prompts:demo tad-control:demo; do
+          for local in tad-node:plain tad-prompts:demo tad-control:demo tad-speech:demo; do
             name="${local%%:*}"
             image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/$name:$version-$ARCH"
             echo "FROM $local" | docker build -t "$image" \
@@ -236,7 +236,7 @@ jobs:
             tags+=("${version%.*}" latest)
           fi
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          for name in tad-node tad-prompts tad-control; do
+          for name in tad-node tad-prompts tad-control tad-speech; do
             image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/$name"
             args=()
             for t in "${tags[@]}"; do args+=(-t "$image:$t"); done

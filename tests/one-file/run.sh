@@ -5,10 +5,11 @@
 # somebody does it who has nothing else: an empty folder with that file and
 # .env, a SIP account added on the page, a call that leaves a message. Then the
 # containers are made anew, as for an update: account and message are still there.
+# Then speech from text is switched on in .env.
 #
 #   tests/one-file/run.sh              # build the images and test them
 #   SKIP_BUILD=1 tests/one-file/run.sh
-# TAD_NODE_IMAGE, TAD_CONTROL_IMAGE, TAD_PROMPTS_IMAGE: other images than
+# TAD_NODE_IMAGE, TAD_CONTROL_IMAGE, TAD_PROMPTS_IMAGE, TAD_SPEECH_IMAGE: other images than
 # those of deploy/all-in-one/build.sh.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -31,14 +32,16 @@ PY
 if [ -z "${SKIP_BUILD:-}" ]; then
   QUIET=1 "$root/deploy/all-in-one/build.sh" >/dev/null
   QUIET=1 "$root/deploy/all-in-one/build.sh" prompts >/dev/null
+  QUIET=1 "$root/deploy/all-in-one/build.sh" speech >/dev/null
 fi
 docker build -q -t tad-tests "$root/tests/sip" >/dev/null
 # the published ones have no demo prompts in the node
 export TAD_NODE_IMAGE="${TAD_NODE_IMAGE:-tad-node:plain}"
 export TAD_CONTROL_IMAGE="${TAD_CONTROL_IMAGE:-tad-control:demo}"
 export TAD_PROMPTS_IMAGE="${TAD_PROMPTS_IMAGE:-tad-prompts:demo}"
+export TAD_SPEECH_IMAGE="${TAD_SPEECH_IMAGE:-tad-speech:demo}"
 
-unset PUBLIC_ADDR WEB_PASSWORD WEB_PASSWORD_HASH WEB_USER WEB_DOMAIN PROMPT_LANG MESSAGES_DAYS
+unset PUBLIC_ADDR WEB_PASSWORD WEB_PASSWORD_HASH WEB_USER WEB_DOMAIN PROMPT_LANG MESSAGES_DAYS COMPOSE_PROFILES SPEECH_LANG
 dir="$(mktemp -d "${TMPDIR:-/tmp}/tad-one.XXXXXX")"
 cp "$root/deploy/one-file/compose.yaml" "$dir/"
 cd "$dir"
@@ -78,10 +81,13 @@ pytest() {
     tad-tests python -m pytest -c /dev/null -p no:cacheprovider --rootdir /tests -q one/test_one_file.py "$@"
 }
 c up -d >/dev/null
-pytest -k "not again" "$@"
+pytest -k nothing "$@"
 c down >/dev/null 2>&1
 c up -d >/dev/null
 pytest -k again "$@"
+echo "COMPOSE_PROFILES=speech" >> .env    # the voice is that of PROMPT_LANG
+c up -d >/dev/null
+pytest -k speech "$@"
 
 c stop -t 10 >/dev/null
 bad="$(c ps -a --format '{{.Service}} {{.ExitCode}}' | awk '$2 != 0')"

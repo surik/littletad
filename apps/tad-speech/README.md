@@ -11,8 +11,9 @@ text, one at a time. Between two texts nothing but the server is in memory.
 A text whose answer nobody waits for is given up.
 
 ```bash
-docker build -t tad-speech apps/tad-speech      # about a minute, and 400 MB to download
-docker run --rm -p 127.0.0.1:8090:8090 tad-speech
+docker build -t tad-speech apps/tad-speech      # builds Piper: some minutes
+docker run --rm -v voices:/usr/share/littletad/voices tad-speech -get en
+docker run --rm -v voices:/usr/share/littletad/voices -p 127.0.0.1:8090:8090 tad-speech
 curl 127.0.0.1:8090/voices
 curl -o hello.wav -d '{"text": "Hello.", "voice": "en_US-ljspeech-medium", "pace": 1}' 127.0.0.1:8090/speak
 ```
@@ -34,8 +35,13 @@ text, not the text.
 The first of each language also speaks the prompts that come with an
 installation ([prompts.Dockerfile](../../deploy/all-in-one/prompts.Dockerfile)).
 
-They are in the image, in `/usr/share/littletad/voices`, each with the `MODEL_CARD` that says
-where it comes from. A directory of your own mounted there replaces them:
+They are not in the image. `-get`, with languages (`en`, `de`, `ru`) or names and commas
+between them, loads those that are missing from
+[piper-voices](https://huggingface.co/rhasspy/piper-voices) into
+`/usr/share/littletad/voices` and exits: 60 MB each, checked against the SHA-256 in
+[get.go](get.go), with the `MODEL_CARD` that says where the voice comes from. The server
+itself needs no internet. Other voices work too, in any language that Piper has;
+put them into that directory:
 `NAME.onnx` and `NAME.onnx.json` from
 [piper-voices](https://huggingface.co/rhasspy/piper-voices). Many of those are
 not free: read the `MODEL_CARD`, also of the voice they were made from.
