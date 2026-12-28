@@ -20,7 +20,7 @@ RUN for lang in en de ru; do \
       PROMPT_LANG="$lang" bash /make-sounds.sh "/prompts/$lang" && rm "/prompts/$lang/.lang" || exit 1; \
     done
 
-FROM busybox:1.37
+FROM busybox:1.38
 COPY --from=sounds /prompts/ /prompts/
 COPY LICENSE /usr/share/doc/tad-prompts/
 ENV PROMPT_LANG=en
