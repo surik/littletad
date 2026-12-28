@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2026 Yury Gargay
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT-0
 # Your own accounts: local/accounts.json (ignored by git, see
 # accounts.example.json) in place of the demo's. The folder is writable:
 # the status page saves the scenarios and node parts edited there. Use it with compose.yaml:

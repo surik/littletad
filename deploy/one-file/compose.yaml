@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2026 Yury Gargay
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT-0
 #
 # LittleTAD, an answering machine for your phone number, in one file: nothing
 # to clone or build. Put it into an empty folder, with a file .env next to it:

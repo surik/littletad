@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-FileCopyrightText: 2026 Yury Gargay
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT-0
 # Entry point of the caddy service: the web server in front of the control
 # plane's page (README.md here, "Web page"), configured by the environment:
 #   no WEB_DOMAIN   serves the page over HTTP on :8080

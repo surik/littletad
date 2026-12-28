@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2026 Yury Gargay
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT-0
 # The stack: the control plane, a web server in front of its page, and a
 # media node. Each runs in its own container; the node starts with only its
 # basic configuration (node.json: no accounts) and connects to the control

@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2026 Yury Gargay
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT-0
 # Speech from text on the page, for those who do not want to record their own
 # voice (README.md, "Speech from text"). Use it with compose.yaml:
 #   deploy/all-in-one/build.sh speech

@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2026 Yury Gargay
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT-0
 # The web page on the internet: WEB_DOMAIN and WEB_PASSWORD (or
 # WEB_PASSWORD_HASH) set, ports 80 and 443 published for Let's Encrypt.
 #   docker compose -f compose.yaml -f compose.public.yaml up
