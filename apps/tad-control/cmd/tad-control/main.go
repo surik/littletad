@@ -56,6 +56,15 @@
 //	POST /api/account?node=ID&account=NAME     the form, as JSON
 //	POST /api/account/delete?node=ID&account=NAME
 //
+// Conference rooms (with their PINs):
+//
+//	GET  /api/room?room=ID        a room
+//	POST /api/room?room=ID        the room, as JSON (no id: a new one)
+//	POST /api/room/delete?room=ID
+//	GET  /api/room/invitation?room=ID   the numbers that lead into it, each
+//	                              with the text of an invitation
+//	POST /api/room/invitation?room=ID   {"number", "to"}: that text by mail
+//
 // Files it edits as they are, checked before they are saved; the nodes get
 // them at once (GET, POST):
 //
@@ -253,6 +262,7 @@ func main() {
 				DialAllow:         dialAllow,
 				IncomingTimeoutMS: *incoming,
 				Fallback:          &proto.Fallback{Action: "scenario"},
+				Rooms:             store.Rooms(),
 			}
 		},
 	})
@@ -278,6 +288,7 @@ func main() {
 		s.addSounds(ownSounds, store.File().Sounds(files))
 		s.Speech = speaker != nil
 		s.addScenarios(files, ownSounds)
+		s.addRooms(store.File())
 		if err := mayScenario(); err != nil {
 			s.ScenariosReadOnly = strings.TrimPrefix(err.Error(), "read-only: ")
 		}
@@ -376,6 +387,8 @@ func main() {
 			c, err := store.SetScenario(r.URL.Query().Get("file"), b)
 			return c, "", err
 		}))
+	mux.HandleFunc("/api/room", room(reg, store, mayEdit))
+	mux.HandleFunc("/api/room/delete", deleteRoom(reg, store, mayEdit))
 	mux.HandleFunc("/api/account", account(reg, store, mayEdit))
 	mux.HandleFunc("/api/account/delete", deleteAccount(reg, store, mayEdit))
 	mux.HandleFunc("/api/node/config", editor(reg, mayEdit,
@@ -395,6 +408,7 @@ func main() {
 		}
 		return nil
 	}
+	mux.HandleFunc("/api/room/invitation", invitation(store, mailing, mayMail))
 	mux.HandleFunc("/api/mail", mailSettings(mailing, mayMail))
 	mux.HandleFunc("/api/mail/test", mailAction(mailing, mayMail, "the mail server took the test mail: look into your inbox, and into spam",
 		func(r *http.Request, c mail.Config) error { return mailing.Test(r.Context(), c) }))
@@ -512,6 +526,46 @@ type status struct {
 	// what there is to answer with
 	Scenarios         []scenarioView
 	ScenariosReadOnly string `json:",omitempty"`
+	// the rooms callers find by PIN, and the numbers that ask for one
+	ConferenceRooms []roomView
+	RoomNumbers     map[string][]string `json:",omitempty"` // by node
+}
+
+// roomView is a room that is set up, with who is in it now. /api/status, which
+// others may read out, has no PINs.
+type roomView struct {
+	ID        string `json:"room"`
+	Title     string `json:"name"`
+	PIN       string `json:"-"`
+	ListenPIN string `json:"-"`
+	Max       int    `json:"max_participants,omitempty"`
+	In        int    `json:"participants"`
+}
+
+func (s *status) addRooms(f *config.File) {
+	s.RoomNumbers = f.RoomNodes()
+	for _, r := range f.Rooms {
+		v := roomView{ID: r.Room, Title: r.Title(), PIN: r.PIN, ListenPIN: r.ListenPIN, Max: r.Max}
+		for _, live := range s.Rooms {
+			if live.Name == r.Room {
+				v.In += len(live.Members)
+			}
+		}
+		s.ConferenceRooms = append(s.ConferenceRooms, v)
+	}
+	sort.SliceStable(s.ConferenceRooms, func(i, j int) bool {
+		return strings.ToLower(s.ConferenceRooms[i].Title) < strings.ToLower(s.ConferenceRooms[j].Title)
+	})
+}
+
+// RoomTitle is the name of a room by its id, or the id if it has none.
+func (s status) RoomTitle(id string) string {
+	for _, r := range s.ConferenceRooms {
+		if r.ID == id {
+			return r.Title
+		}
+	}
+	return id
 }
 
 type scenarioView struct {
@@ -1000,6 +1054,123 @@ func account(reg *node.Registry, store *config.Store, may func() error) http.Han
 		}
 		c, err := store.SetAccount(id, name, form)
 		saved(w, r, reg, c, id, err)
+	}
+}
+
+// room serves the page's form for a conference room.
+func room(reg *node.Registry, store *config.Store, may func() error) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		id := r.URL.Query().Get("room")
+		if r.Method == http.MethodGet {
+			rm, err := store.Room(id)
+			if err != nil {
+				http.Error(w, "no such room", http.StatusNotFound)
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			w.Header().Set("Cache-Control", "no-store")
+			json.NewEncoder(w).Encode(rm)
+			return
+		}
+		if !mayPost(w, r) {
+			return
+		}
+		if err := may(); err != nil {
+			http.Error(w, err.Error(), http.StatusConflict)
+			return
+		}
+		var rm proto.Room
+		dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxEdit))
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(&rm); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		c, err := store.SetRoom(id, rm)
+		saved(w, r, reg, c, "", err)
+	}
+}
+
+func deleteRoom(reg *node.Registry, store *config.Store, may func() error) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if !mayPost(w, r) {
+			return
+		}
+		if err := may(); err != nil {
+			http.Error(w, err.Error(), http.StatusConflict)
+			return
+		}
+		id := r.URL.Query().Get("room")
+		for _, live := range reg.Snapshot().Rooms {
+			if live.Name == id {
+				http.Error(w, "somebody is in this room: end it first (Calls)", http.StatusConflict)
+				return
+			}
+		}
+		c, err := store.DeleteRoom(id)
+		saved(w, r, reg, c, "", err)
+	}
+}
+
+// invitation serves how to get into a room (GET), or mails it (POST). The
+// text is made here, so nothing else can be sent with the owner's mail.
+func invitation(store *config.Store, mailing *mail.Service, may func() error) http.HandlerFunc {
+	type way struct {
+		Number string `json:"number"`
+		Text   string `json:"text"`
+	}
+	return func(w http.ResponseWriter, r *http.Request) {
+		rm, err := store.Room(r.URL.Query().Get("room"))
+		if err != nil {
+			http.Error(w, "no such room", http.StatusNotFound)
+			return
+		}
+		ways := []way{}
+		for _, x := range store.File().Ways(rm.Room) {
+			ways = append(ways, way{x.Number, x.Text(rm)})
+		}
+		if r.Method == http.MethodGet {
+			w.Header().Set("Content-Type", "application/json")
+			w.Header().Set("Cache-Control", "no-store")
+			json.NewEncoder(w).Encode(struct {
+				Name string `json:"name"`
+				Ways []way  `json:"ways"`
+				Mail bool   `json:"mail"`
+			}{rm.Title(), ways, mailing.On() && may() == nil})
+			return
+		}
+		if !mayPost(w, r) {
+			return
+		}
+		if err := may(); err != nil {
+			http.Error(w, err.Error(), http.StatusConflict)
+			return
+		}
+		var form struct{ Number, To string }
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxEdit)).Decode(&form); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		for _, x := range ways {
+			if x.Number != form.Number {
+				continue
+			}
+			err := mailing.Send(r.Context(), form.To, "Conference call: "+rm.Title(), x.Text)
+			switch {
+			case err == nil:
+				slog.Info("invitation mailed", "room", rm.Room)
+				w.Write([]byte("sent\n"))
+			case mail.Sent(err):
+				slog.Warn("invitation", "room", rm.Room, "err", err)
+				http.Error(w, err.Error(), http.StatusBadGateway)
+			case errors.Is(err, mail.ErrOff):
+				http.Error(w, err.Error(), http.StatusConflict)
+			default:
+				http.Error(w, err.Error(), http.StatusBadRequest)
+			}
+			return
+		}
+		http.Error(w, "this number does not lead into the room any more", http.StatusBadRequest)
 	}
 }
 

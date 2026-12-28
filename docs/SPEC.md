@@ -202,6 +202,7 @@ node-driven calls through their events (S19).
 | C9 | The room id can come from an INVITE header, through the scenario (`"room": "${header.X-Room}"`). | `test_conference::test_members_hear_each_other_and_nobody_else` |
 | C10 | The node can call somebody and put them into an existing room when they answer; they are a member like any other. Destinations are checked against the allow-list, and the call limit, the room's limit and draining apply. | `test_invite::test_who_answers_joins_the_room`, `test_refusals` |
 | C11 | Such a call is given up when it is not answered in time, is taken back, or the room closes meanwhile (CANCEL); it does not outlive its room. A busy or declined call leaves the room as it is. | `test_invite::test_busy_no_answer_and_taken_back`, `test_ringing_stops_when_the_room_closes`, `test_taken_out_of_a_closed_room_is_hung_up` |
+| C12 | One number for many rooms: the caller types a PIN and is in its room, as a speaker or only listening. The control plane sets up the rooms, their PINs and limits (`node.configure`); no PIN may begin with another. Wrong PINs are limited in number, and a PIN is not logged. A change is for those who join later. | `test_room_pins`, `apps/tad-node/tests/unit/test_scenario.c` |
 
 ## 8. Recording and streams
 

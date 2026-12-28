@@ -205,9 +205,24 @@ func (s *Store) SetNode(id string, b []byte) (*Change, error) {
 	})
 }
 
-// change has edit change the part of the accounts file for node id. The new
-// file is checked as Load checks it before it is written.
+// change has edit change the part of the accounts file for node id.
 func (s *Store) change(id string, edit func(*NodeFile) error) (*Change, error) {
+	return s.changeFile(func(f *File) error {
+		n, ok := f.Nodes[id]
+		if !ok {
+			return os.ErrNotExist
+		}
+		if err := edit(&n); err != nil {
+			return err
+		}
+		f.Nodes[id] = n
+		return nil
+	})
+}
+
+// changeFile has edit change the accounts file. The new file is checked as
+// Load checks it before it is written.
+func (s *Store) changeFile(edit func(*File) error) (*Change, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := Writable(s.path); err != nil {
@@ -221,14 +236,9 @@ func (s *Store) change(id string, edit func(*NodeFile) error) (*Change, error) {
 	if err != nil {
 		return nil, err
 	}
-	n, ok := f.Nodes[id]
-	if !ok {
-		return nil, os.ErrNotExist
-	}
-	if err := edit(&n); err != nil {
+	if err := edit(f); err != nil {
 		return nil, err
 	}
-	f.Nodes[id] = n
 	if f.DialAllow == nil {
 		f.DialAllow = []string{} // as Load reads a file without it
 	}

@@ -780,3 +780,89 @@ func TestSpeech(t *testing.T) {
 		}
 	}
 }
+
+// Rooms are added, changed and deleted; an invitation is mailed as the
+// control plane wrote it; the status others read has no PIN.
+func TestRooms(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "conf.json"), []byte(`{"start":"r","blocks":{"r":{"type":"room","by_pin":true}}}`), 0o644)
+	p := filepath.Join(dir, "accounts.json")
+	os.WriteFile(p, []byte(`{"nodes":{"n":{"accounts":[{"account":"a","user":"+493012345678","domain":"d","scenario":"conf.json"}]}}}`), 0o600)
+	store, err := config.Open(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var no error
+	may := func() error { return no }
+	reg := node.NewRegistry(node.Config{})
+	mux := http.NewServeMux()
+	mux.HandleFunc("/api/room", room(reg, store, may))
+	mux.HandleFunc("/api/room/delete", deleteRoom(reg, store, may))
+	mux.HandleFunc("/api/room/invitation", invitation(store, nil, may))
+	do := func(method, path, body string, hdr ...string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, "http://ctl.test"+path, strings.NewReader(body))
+		for i := 0; i+1 < len(hdr); i += 2 {
+			r.Header.Set(hdr[i], hdr[i+1])
+		}
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		return w
+	}
+	const form = `{"name":"Family","pin":"482915","listen_pin":"","max_participants":10}`
+	no = errNoPassword
+	for _, path := range []string{"/api/room", "/api/room/delete?room=family"} {
+		if w := do("POST", path, form); w.Code != 409 {
+			t.Errorf("%s without a password: %d", path, w.Code)
+		}
+	}
+	no = nil
+	if w := do("POST", "/api/room", form, "Origin", "https://evil.example"); w.Code != 403 {
+		t.Errorf("cross-site: %d", w.Code)
+	}
+	if w := do("POST", "/api/room", `{"name":"x","pin":"1111"}`); w.Code != 400 || !strings.Contains(w.Body.String(), "easy") {
+		t.Errorf("easy: %d %q", w.Code, w.Body)
+	}
+	if w := do("POST", "/api/room", form); w.Code != 200 {
+		t.Fatalf("new: %d %q", w.Code, w.Body)
+	}
+	id := store.Rooms()[0].Room
+	if w := do("GET", "/api/room?room="+id, ""); w.Code != 200 || !strings.Contains(w.Body.String(), "482915") {
+		t.Errorf("get: %d %q", w.Code, w.Body)
+	}
+	if w := do("GET", "/api/room?room=x", ""); w.Code != 404 {
+		t.Errorf("no such room: %d", w.Code)
+	}
+	if w := do("GET", "/api/room/invitation?room="+id, ""); w.Code != 200 || !strings.Contains(w.Body.String(), "+493012345678,,482915") ||
+		!strings.Contains(w.Body.String(), `"mail":false`) {
+		t.Errorf("invitation: %d %q", w.Code, w.Body)
+	}
+	for body, code := range map[string]int{
+		`{"number":"+493012345678","to":"a@example.org"}`: 409, // no mail
+		`{"number":"+1","to":"a@example.org"}`:            400,
+	} {
+		if w := do("POST", "/api/room/invitation?room="+id, body); w.Code != code {
+			t.Errorf("mail %s: %d %q", body, w.Code, w.Body)
+		}
+	}
+
+	s := status{}
+	s.Recent = []node.EndedCall{{ID: "C1", LastRoom: id, Ended: time.Now()}}
+	s.Rooms = []node.Room{{Name: id, Node: "n", Members: []node.CallStatus{{ID: "C2"}}}}
+	s.addRooms(store.File())
+	var b strings.Builder
+	if err := statusPage.ExecuteTemplate(&b, "content", s); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"482915", "<td>Family</td>", "1 in room", `data-roomid="` + id + `"`, `data-confirm="End room Family?`} {
+		if !strings.Contains(b.String(), want) {
+			t.Errorf("the page lacks %q", want)
+		}
+	}
+	js, _ := json.Marshal(s)
+	if strings.Contains(string(js), "482915") || !strings.Contains(string(js), `"name":"Family"`) {
+		t.Errorf("status: %s", js)
+	}
+	if w := do("POST", "/api/room/delete?room="+id, ""); w.Code != 200 || len(store.Rooms()) != 0 {
+		t.Errorf("delete: %d %q", w.Code, w.Body)
+	}
+}

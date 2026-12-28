@@ -16,6 +16,10 @@
  *   - nobody hears themselves;
  *   - an announcement (room_play) is heard by everyone and recorded.
  *
+ * Rooms may be set up beforehand (rooms_configure): a room that is gets its
+ * member limit from there, and callers find it by its PIN (room_by_pin). It
+ * still exists only while somebody is in it.
+ *
  * A member may join before its call has media; it is wired in when the
  * media comes up (room_member_media). Everything runs on pjsua's thread.
  */
@@ -52,6 +56,18 @@ struct tad_room {
     pj_hash_entry_buf   hentry;
 };
 
+/* A room set up beforehand (node.configure, protocol.md 3.1). */
+#define ROOM_PIN_MIN    4
+#define ROOM_PIN_MAX    8
+#define ROOM_CONF_MAX   256
+
+typedef struct {
+    char        id[64];
+    char        pin[ROOM_PIN_MAX + 1];
+    char        listen_pin[ROOM_PIN_MAX + 1];   /* "": none */
+    unsigned    max;                            /* 0: max_room_members */
+} tad_room_conf_t;
+
 /* What rooms report besides call events (TAD_EV_JOINED, TAD_EV_LEFT). */
 typedef struct {
     void (*play_done)(const tad_room_t *room, const char *tag);
@@ -65,11 +81,22 @@ tad_room_t *room_find(const char *id);
 unsigned   room_count(void);
 void       room_foreach(void (*fn)(tad_room_t *r, void *arg), void *arg);
 
+/* The rooms set up beforehand from now on; takes list (malloc). Callers stay
+ * in the rooms they are in; new limits are for those who come later. */
+void       rooms_configure(tad_room_conf_t *list, unsigned count);
+
+/* The room a PIN is for, and as what it lets a caller in; NULL: none. No PIN
+ * begins with another, so a PIN that is one is complete. */
+const tad_room_conf_t *room_by_pin(const char *pin, tad_role_t *role);
+
+/* The length of the longest PIN; 0: there are no rooms. */
+unsigned   room_pin_longest(void);
+
 /* Would a join to id be refused for being full? */
 pj_bool_t room_full(const char *id);
 
 /* Put s into room id (created if need be, with limit max; 0 = the
- * configured max_room_members). A session in another room leaves it first.
+ * configured max_room_members; a room set up beforehand has its own). A session in another room leaves it first.
  * 0, or -1 if the room is full. Reports TAD_EV_JOINED to the session's
  * controller. */
 int  room_join(tad_session_t *s, const char *id, tad_role_t role,

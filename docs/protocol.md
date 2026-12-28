@@ -312,7 +312,18 @@ the same configuration twice changes nothing.
 - `fallback.action`: `scenario` (the default: the account's scenario, from
   the configuration file or from `accounts[].scenario`), `reject` (with
   `code`), or `play` (`file`, then hang up; not implemented yet).
-- Passwords travel in clear text on the private network until TLS is on.
+- `rooms`: conference rooms callers find by a PIN, for `room` blocks with
+  `by_pin` ([scenario.md](scenario.md)), at most 256; absent or null: none.
+  `{"room": "family", "name": "Family call", "pin": "482915",
+  "listen_pin": "904733", "max_participants": 10}`: `room` is the id that
+  events have (letters, digits, `-`, `_`, `.`; at most 63), `name` is for
+  people and ignored by the node. `pin` lets a caller in as a speaker,
+  `listen_pin` (optional) as a listener; each has 4 to 8 digits, and none
+  of all PINs may begin with another, since a PIN is taken as soon as it is
+  complete. `max_participants` (optional) wins over the one of a scenario or
+  `call.join`. A change is for those who join later: nobody is taken out of
+  a room. Errors do not show a PIN.
+- Passwords and PINs travel in clear text on the private network until TLS is on.
 
 The `ack` comes once the configuration is valid and applied; registrations
 then run on their own and report through `account.registration`. An
@@ -693,7 +704,7 @@ Node (`apps/tad-node/src/remote.c`, `ws.c`, with the core in `node.c`,
 | Area | Implemented | Not yet |
 |---|---|---|
 | Connection | `hello` (with live calls), `welcome`, ping/pong liveness, reconnect with backoff and jitter, close codes 4001–4003 stop reconnecting, `heartbeat` (`calls`, `rooms`, `recordings`, `cpu`, `draining`; `streams` 0) | TLS |
-| `node.configure` | `accounts` (all-or-nothing validation, add/change/remove, registration with digest auth and retries, unregistration on removal, calls on removed accounts go on), `codecs`, `max_calls` (lowers only), `dtmf_methods`, `dial_allow`, `incoming_timeout_ms`, `fallback` (`reject`, and `scenario`: the account's scenario, the default; 503 for accounts without one), `accounts[].scenario`, `driver`, `lines`, `country_code`, `allow_from`, `dtmf_methods` | `orphan_timeout_s`, `sounds` (from the config file); `fallback.action: play` |
+| `node.configure` | `accounts` (all-or-nothing validation, add/change/remove, registration with digest auth and retries, unregistration on removal, calls on removed accounts go on), `codecs`, `max_calls` (lowers only), `dtmf_methods`, `dial_allow`, `incoming_timeout_ms`, `fallback` (`reject`, and `scenario`: the account's scenario, the default; 503 for accounts without one), `rooms`, `accounts[].scenario`, `driver`, `lines`, `country_code`, `allow_from`, `dtmf_methods` | `orphan_timeout_s`, `sounds` (from the config file); `fallback.action: play` |
 | `node.drain` | new INVITEs get 503, `node.drained` when the last call ends (kept while the channel is down) | |
 | Account events | `account.registration` | |
 | Call commands | `call.ring`, `call.progress`, `call.answer`, `call.hangup`, `call.transfer`, `call.play`, `call.play_stop`, `call.tone`, `call.tone_stop`, `call.dial`, `call.dial_cancel`, `call.join` (`role`, `muted`, `max_participants`), `call.leave`, `call.mute` | `call.dial` `headers`, `account`, `from`, `timeout_s` |

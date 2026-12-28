@@ -61,7 +61,7 @@ exists. Where it is optional and absent, the call is hung up at that point.
 The pause is for callers from a mobile phone: their network opens the audio a
 moment after the answer, and without it they miss the first word. A key
 pressed in the pause ends it. A call answered by another block has the
-default pause. There is no pause before a `room`.
+default pause. There is no pause before a `room`, unless it asks for a PIN.
 
 ### `message`
 
@@ -122,6 +122,28 @@ Exactly one of `digits`, `mask`, `until`.
 | `full` | | where to go when the room is full. Without it an unanswered call is rejected with 486, an answered one is hung up |
 
 The call stays in the room until it ends.
+
+With `by_pin` the caller says which room, by typing its PIN. The rooms and
+their PINs are not in the scenario: the control plane sends them (`rooms` in
+[protocol.md](protocol.md) 3.1; on its page, the tab Rooms), so one number and
+one scenario do for all of them. A node without them takes no PIN for right.
+
+```json
+"conference": {"type": "room", "by_pin": true,
+  "prompt": {"files": ["enter_pin.wav"]}, "invalid": {"files": ["pin_wrong.wav"]},
+  "attempts": 3, "exhausted": "bye", "announce": ["joined.wav"]}
+```
+
+| Field | Default | Meaning |
+|---|---|---|
+| `by_pin` | false | ask for the PIN; then without `room`, `role` and `max_participants`, which the room of the PIN sets |
+| `prompt`, `invalid`, `exhausted`, `silence` | | as in `menu` |
+| `attempts` | 3 | as in `menu` |
+| `muted`, `announce`, `full` | | as above |
+
+A right PIN is taken at once. A wrong one is told when it is as long as the
+longest PIN, at `#`, or after a pause of 2.5 s. The PIN is not kept in a
+variable and not reported in events.
 
 ### `dial`
 

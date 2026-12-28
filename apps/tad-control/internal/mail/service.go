@@ -12,6 +12,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"net"
+	netmail "net/mail"
 	"net/textproto"
 	"net/url"
 	"os"
@@ -26,6 +27,9 @@ import (
 
 // ErrFixed: the environment sets the mail, not the page.
 var ErrFixed = errors.New("mail is set by the deployment (SMTP_SERVER …): change it there")
+
+// ErrOff: there is no mail to send with.
+var ErrOff = errors.New("mail is not set up (Messages, Mail settings)")
 
 // testTimeout bounds a test mail: somebody waits for the answer.
 const testTimeout = 40 * time.Second
@@ -282,6 +286,38 @@ func (s *Service) Test(ctx context.Context, c Config) error {
 		return sendError{m.explain(err), err}
 	}
 	return nil
+}
+
+// Send mails a text to one address, with the settings that apply.
+func (s *Service) Send(ctx context.Context, to, subject, text string) error {
+	if s == nil || !s.On() {
+		return ErrOff
+	}
+	addr, err := netmail.ParseAddress(strings.TrimSpace(to))
+	if err != nil {
+		return errors.New("type one e-mail address, as anna@example.org")
+	}
+	_, m := s.now()
+	ctx, cancel := context.WithTimeout(ctx, testTimeout)
+	defer cancel()
+	now := time.Now()
+	b, err := m.build([]string{addr.Address}, fmt.Sprintf("room-%d", now.UnixNano()), now, oneLine(subject), text, nil, "")
+	if err != nil {
+		return err
+	}
+	if err := m.send(ctx, []string{addr.Address}, b); err != nil {
+		return sendError{m.explain(err), err}
+	}
+	return nil
+}
+
+// On says whether there is mail.
+func (s *Service) On() bool {
+	if s == nil {
+		return false
+	}
+	_, m := s.now()
+	return m != nil
 }
 
 // sendError says in words why a mail did not get out, and what the server or

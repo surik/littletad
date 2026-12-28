@@ -300,7 +300,7 @@ static void invalid(tad_session_t *s)
     const sc_block_t *b = current(s);
 
     PJ_LOG(4, (THIS_FILE, "%s: %s: invalid input \"%s\"", s->uuid, b->id,
-               st->keys));
+               b->type == SC_ROOM ? "(a PIN)" : st->keys));
     st->keys[0] = '\0';
     st->key_count = 0;
     st->invalid_count++;
@@ -337,12 +337,37 @@ static pj_bool_t accepted(const sc_block_t *b, const char *keys)
     return b->accept_count == 0;
 }
 
+static void room_announce(tad_session_t *s);
+
+/* room by PIN: do the keys open one? Then go on to it. */
+static pj_bool_t room_pin(tad_session_t *s)
+{
+    engine_state_t *st = ST(s);
+    tad_role_t role;
+    const tad_room_conf_t *r = room_by_pin(st->keys, &role);
+
+    if (r == NULL)
+        return PJ_FALSE;
+    st->listens = role == TAD_ROLE_LISTENER;
+    pj_ansi_strxcpy(st->room, r->id, sizeof(st->room));
+    st->asking = PJ_FALSE;
+    pjsua_cancel_timer(&st->timer);
+    pjsua_cancel_timer(&st->keys_timer);
+    room_announce(s);
+    return PJ_TRUE;
+}
+
 /* The caller paused (or ended the input): decide. */
 static void keys_decide(tad_session_t *s)
 {
     engine_state_t *st = ST(s);
     const sc_block_t *b = current(s);
 
+    if (b->type == SC_ROOM) {
+        if (!room_pin(s))
+            invalid(s);
+        return;
+    }
     if (b->type == SC_MENU) {
         for (unsigned i = 0; i < b->option_count; i++) {
             if (sc_mask_match(b->options[i].keys, st->keys)) {
@@ -401,7 +426,7 @@ static void on_key(tad_session_t *s, int key)
         rec_key(s, key);
         return;
     }
-    if (b->type != SC_MENU && b->type != SC_INPUT)
+    if (b->type != SC_MENU && b->type != SC_INPUT && !st->asking)
         return;
 
     /* barge-in: a key stops the prompt or the invalid message */
@@ -426,10 +451,25 @@ static void on_key(tad_session_t *s, int key)
         st->keys[st->key_count++] = (char)key;
         st->keys[st->key_count] = '\0';
     }
+    if (b->type == SC_ROOM) {
+        /* a PIN that is one is complete; a wrong one only when it is as long
+         * as they get, on #, or after a pause */
+        unsigned longest = room_pin_longest();
+        if (key == '#' && st->key_count > 1)
+            st->keys[--st->key_count] = '\0';
+        if (room_pin(s))
+            return;
+        if (key == '#' || st->key_count >= (longest ? longest : ROOM_PIN_MAX)) {
+            invalid(s);
+            return;
+        }
+        timer_start(s, &st->keys_timer, PAUSE_LONG_MS, &keys_fired);
+        return;
+    }
     timer_start(s, &st->keys_timer, pause_ms(s), &keys_fired);
 }
 
-/* menu, input: play the prompt and wait for keys */
+/* menu, input, room by PIN: play the prompt and wait for keys */
 static void collect_start(tad_session_t *s)
 {
     engine_state_t *st = ST(s);
@@ -482,20 +522,44 @@ static void room_full_at(tad_session_t *s, const sc_block_t *b)
         end_call(s, PJSIP_SC_BUSY_HERE);
 }
 
+/* The room of the block: the one of the PIN, or the one it names. */
+static void room_of(tad_session_t *s, const sc_block_t *b, char *id, size_t size)
+{
+    if (b->by_pin)
+        pj_ansi_strxcpy(id, ST(s)->room, size);
+    else
+        sc_expand(b->room, &lookup, s, id, size);
+}
+
 static void room_join_now(tad_session_t *s)
 {
     const sc_block_t *b = current(s);
+    pj_bool_t listens = b->by_pin ? ST(s)->listens : b->listener;
     char id[64];
 
-    sc_expand(b->room, &lookup, s, id, sizeof(id));
+    room_of(s, b, id, sizeof(id));
     if (id[0] == '\0') {
         PJ_LOG(2, (THIS_FILE, "%s: %s: empty room id", s->uuid, b->id));
         end_call(s, PJSIP_SC_NOT_FOUND);
         return;
     }
-    if (room_join(s, id, b->listener ? TAD_ROLE_LISTENER : TAD_ROLE_SPEAKER,
+    if (room_join(s, id, listens ? TAD_ROLE_LISTENER : TAD_ROLE_SPEAKER,
                   b->muted, b->max_participants) != 0)
         room_full_at(s, b);
+}
+
+/* The announcement, then the room; a full one is not announced first. */
+static void room_announce(tad_session_t *s)
+{
+    const sc_block_t *b = current(s);
+    char id[64];
+
+    room_of(s, b, id, sizeof(id));
+    if (room_full(id))
+        room_full_at(s, b);
+    else if (b->announce.count == 0 ||
+             play(s, TAD_LEG_A, &b->announce, 0, K_ANNOUNCE) != 0)
+        room_join_now(s);
 }
 
 /* Scenarios from the control plane may call only where dial_allow says;
@@ -543,7 +607,7 @@ static void enter(tad_session_t *s, int i)
         st->invalid_count = 0;
     st->gen++;
     st->block = i;
-    st->connected = st->in_invalid = PJ_FALSE;
+    st->connected = st->in_invalid = st->asking = PJ_FALSE;
     st->keys[0] = '\0';
     st->key_count = 0;
     pjsua_cancel_timer(&st->timer);
@@ -560,7 +624,7 @@ static void enter(tad_session_t *s, int i)
 
     if (!st->answered && needs_answer(b->type)) {
         /* a room that is full refuses the call before it is answered */
-        if (b->type == SC_ROOM) {
+        if (b->type == SC_ROOM && !b->by_pin) {
             sc_expand(b->room, &lookup, s, buf, sizeof(buf));
             if (room_full(buf)) {
                 room_full_at(s, b);
@@ -603,13 +667,11 @@ static void enter(tad_session_t *s, int i)
             timer_start(s, &st->timer, b->seconds * 1000, &block_timer_fired);
         break;
     case SC_ROOM:
-        /* full already: do not announce the room first */
-        sc_expand(b->room, &lookup, s, buf, sizeof(buf));
-        if (room_full(buf))
-            room_full_at(s, b);
-        else if (b->announce.count == 0 ||
-            play(s, TAD_LEG_A, &b->announce, 0, K_ANNOUNCE) != 0)
-            room_join_now(s);
+        st->asking = b->by_pin != 0;
+        if (st->asking)
+            collect_start(s);
+        else
+            room_announce(s);
         break;
     case SC_DIAL:
         dial_now(s);
@@ -748,7 +810,8 @@ static void ivr_on_event(tad_session_t *s, const tad_event_t *ev)
             unsigned ms = b && b->type == SC_ANSWER ? b->pause_ms
                                                     : SC_ANSWER_PAUSE_MS;
             /* a caller of a room is in it at once: it may be full now */
-            if (st->sc->blocks[st->pending].type == SC_ROOM)
+            if (st->sc->blocks[st->pending].type == SC_ROOM &&
+                !st->sc->blocks[st->pending].by_pin)
                 ms = 0;
             st->pausing = PJ_TRUE;
             if (ms)

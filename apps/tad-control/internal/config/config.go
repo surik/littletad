@@ -14,6 +14,9 @@
 // none. A node's own dial_allow and dtmf_methods replace the top-level
 // ones. A scenario is given inline or as the name of a file next to this
 // one. The node checks scenarios itself and refuses a bad one by name.
+//
+// "rooms": [{"room": "family", "name": "Family call", "pin": "482915"}] are
+// the conference rooms (rooms.go), the same on every node.
 package config
 
 import (
@@ -32,6 +35,8 @@ import (
 type File struct {
 	DialAllow   []string `json:"dial_allow"`
 	DTMFMethods []string `json:"dtmf_methods,omitempty"`
+	// Rooms are the conference rooms callers find by PIN; every node has all.
+	Rooms []proto.Room `json:"rooms,omitempty"`
 	// Nodes gives each node (by id) its accounts. A node that is not
 	// listed is connected and configured with none.
 	Nodes map[string]NodeFile `json:"nodes"`
@@ -98,6 +103,9 @@ func parse(path string, b []byte) (*File, error) {
 	}
 	if f.DialAllow == nil {
 		f.DialAllow = []string{}
+	}
+	if err := checkRooms(f.Rooms); err != nil {
+		return nil, fmt.Errorf("%s: rooms: %w", path, err)
 	}
 	for id, n := range f.Nodes {
 		if id == "" {

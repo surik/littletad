@@ -19,6 +19,7 @@ tab. The tabs, each with an address of its own:
 
 - Calls (`/`): rooms and live calls of all nodes, with the block each call is
   in, and the calls that ended recently.
+- Rooms (`/#rooms`): conference rooms, each with a name and a PIN.
 - Messages (`/#messages`): what callers left.
 - Accounts (`/#accounts`): each SIP account with a registrar has a card with its
   registration and the numbers, prefixes and catch-all it answers, each with
@@ -39,7 +40,7 @@ curl -X POST 'localhost:8080/api/room/invite?node=ID&room=NAME' -d account=ACCOU
 curl -X POST 'localhost:8080/api/drain?node=ID'
 ```
 
-"Call in…" on a room calls a phone number (or a SIP address) through one of
+"Call a number…" on a room calls a phone number (or a SIP address) through one of
 the registered accounts of the room's node; whoever answers is in the room,
 voicemail too. A number goes to the account's registrar as it was typed,
 without its spacing. The node calls only what its `dial_allow` lets through,
@@ -50,6 +51,36 @@ numbers, without 0900, 0180 and the like:
 
 ```json
 "dial_allow": ["^sip:(\\+49|0049|0)(1[5-7]|[2-6]|7[1-9]|8[1-9]|9[1-9])[0-9]{5,12}@"]
+```
+
+### Rooms
+
+A room has a name, a PIN, if you like a second PIN for those who only listen,
+and the most people it takes. One number does for all of them: its scenario
+has a "Conference room" step that asks for the PIN (`"by_pin": true`,
+[docs/scenario.md](../../docs/scenario.md)). They are in the accounts file and
+go to every node, but a room is on one node: callers on two nodes do not meet.
+
+```json
+"rooms": [{"room": "family", "name": "Family call", "pin": "482915",
+           "listen_pin": "904733", "max_participants": 10}]
+```
+
+"Copy invitation…" has the number, the keys of a menu on the way, the PIN and
+a line that a phone dials with one tap. With mail set up (below) it can be sent
+from there, too. A number is offered if it is written with its country code,
+or can be made so (`country_code` of the account); otherwise as it is, if
+a phone can dial it.
+
+PINs are on the page and in the accounts file, readable for whoever sees either;
+`/api/status` and the log do not have them.
+
+```sh
+curl 'localhost:8080/api/room?room=family'
+curl -X POST 'localhost:8080/api/room' -d '{"name": "Family call", "pin": "482915"}'   # a new one
+curl -X POST 'localhost:8080/api/room?room=family' -d '{"name": "Family call", "pin": "730164"}'
+curl -X POST 'localhost:8080/api/room/delete?room=family'
+curl 'localhost:8080/api/room/invitation?room=family'
 ```
 
 A caller with a phone number is shown as the number alone, any other SIP

@@ -376,9 +376,10 @@ static void prompt(ctx_t *c, const cJSON *b, const char *path, sc_play_t *p)
     p->loop = flag(c, v, "loop", where);
 }
 
-/* invalid, attempts, exhausted, silence: shared by menu and input */
+/* prompt, invalid, attempts (if not given: attempts), exhausted, silence:
+ * shared by menu, input and a room by PIN */
 static void collect_common(ctx_t *c, const cJSON *b, const char *path,
-                           sc_block_t *blk)
+                           sc_block_t *blk, unsigned attempts)
 {
     static const char *const inv_fields[] = { "files", "next", NULL };
     static const char *const sil_fields[] = { "s", "next", NULL };
@@ -399,7 +400,7 @@ static void collect_common(ctx_t *c, const cJSON *b, const char *path,
             blk->invalid_next = target(c, v, "next", where, 0);
         }
     }
-    blk->attempts = number(c, b, "attempts", path, 0, 100, 0);
+    blk->attempts = number(c, b, "attempts", path, 0, 100, attempts);
     blk->exhausted = target(c, b, "exhausted", path, 0);
     if (item(b, "exhausted") && blk->attempts == 0)
         fail(c, path, "exhausted", "needs attempts");
@@ -429,7 +430,7 @@ static void parse_menu(ctx_t *c, const cJSON *b, const char *path,
     unsigned n = 0;
 
     only(c, b, path, fields);
-    collect_common(c, b, path, blk);
+    collect_common(c, b, path, blk, 0);
     if (!cJSON_IsArray(opts) || cJSON_GetArraySize(opts) < 1 ||
         cJSON_GetArraySize(opts) > SC_OPTIONS_MAX) {
         fail(c, path, "options", "a list of 1..32 options");
@@ -501,7 +502,7 @@ static void parse_input(ctx_t *c, const cJSON *b, const char *path,
     int ways = !!item(b, "digits") + !!item(b, "mask") + !!item(b, "until");
 
     only(c, b, path, fields);
-    collect_common(c, b, path, blk);
+    collect_common(c, b, path, blk, 0);
     if (ways != 1)
         fail(c, path, NULL, "needs exactly one of digits, mask, until");
     blk->digits = number(c, b, "digits", path, 1, SC_KEYS_MAX, 0);
@@ -579,6 +580,37 @@ static void parse_record(ctx_t *c, const cJSON *b, const char *path,
     blk->max_messages = number(c, b, "max_messages", path, 1, 1000, 100);
     blk->next = target(c, b, "next", path, 0);
     blk->empty = target(c, b, "empty", path, 0);
+    blk->full = target(c, b, "full", path, 0);
+}
+
+static void parse_room(ctx_t *c, const cJSON *b, const char *path,
+                       sc_block_t *blk)
+{
+    static const char *const fields[] = { "by_pin", "room", "role", "muted",
+        "max_participants", "announce", "full", NULL };
+    /* the room of the PIN says who may speak and how many there may be */
+    static const char *const pin_fields[] = { "by_pin", "prompt", "invalid",
+        "attempts", "exhausted", "silence", "muted", "announce", "full", NULL };
+    const cJSON *v;
+
+    blk->by_pin = flag(c, b, "by_pin", path);
+    if (blk->by_pin) {
+        only(c, b, path, pin_fields);
+        collect_common(c, b, path, blk, SC_PIN_ATTEMPTS);
+    } else {
+        only(c, b, path, fields);
+        blk->room = text(c, b, "room", path, 1);
+    }
+    v = item(b, "role");
+    if (v && (!cJSON_IsString(v) || (strcmp(v->valuestring, "speaker") &&
+                                     strcmp(v->valuestring, "listener"))))
+        fail(c, path, "role", "speaker or listener");
+    blk->listener = v && cJSON_IsString(v) &&
+                    !strcmp(v->valuestring, "listener");
+    blk->muted = flag(c, b, "muted", path);
+    blk->max_participants = number(c, b, "max_participants", path, 1, 1000, 0);
+    if (item(b, "announce"))
+        files(c, item(b, "announce"), path, "announce", &blk->announce);
     blk->full = target(c, b, "full", path, 0);
 }
 
@@ -743,8 +775,6 @@ static void parse_block(ctx_t *c, const cJSON *b, sc_block_t *blk)
     static const char *const f_answer[] = { "ring_s", "pause_ms", "next", NULL };
     static const char *const f_message[] = { "files", "loop", "next", NULL };
     static const char *const f_tone[] = { "tone", "s", "next", "any_key", NULL };
-    static const char *const f_room[] = { "room", "role", "muted",
-        "max_participants", "announce", "full", NULL };
     static const char *const f_dial[] = { "uri", "timeout_s", "play_to_callee",
         "failed", NULL };
     static const char *const f_transfer[] = { "uri", NULL };
@@ -805,19 +835,7 @@ static void parse_block(ctx_t *c, const cJSON *b, sc_block_t *blk)
             fail(c, path, "next", "required with s");
     } else if (!strcmp(type, "room")) {
         blk->type = SC_ROOM;
-        only(c, b, path, f_room);
-        blk->room = text(c, b, "room", path, 1);
-        v = item(b, "role");
-        if (v && (!cJSON_IsString(v) || (strcmp(v->valuestring, "speaker") &&
-                                         strcmp(v->valuestring, "listener"))))
-            fail(c, path, "role", "speaker or listener");
-        blk->listener = v && cJSON_IsString(v) &&
-                        !strcmp(v->valuestring, "listener");
-        blk->muted = flag(c, b, "muted", path);
-        blk->max_participants = number(c, b, "max_participants", path, 1, 1000, 0);
-        if (item(b, "announce"))
-            files(c, item(b, "announce"), path, "announce", &blk->announce);
-        blk->full = target(c, b, "full", path, 0);
+        parse_room(c, b, path, blk);
     } else if (!strcmp(type, "dial")) {
         blk->type = SC_DIAL;
         only(c, b, path, f_dial);

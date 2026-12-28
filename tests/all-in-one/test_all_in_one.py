@@ -430,3 +430,69 @@ def test_pin_conference():
         assert wait_for(lambda: not calls())
     finally:
         ua.close()
+
+
+def test_rooms_from_the_page():
+    """A room added on the page takes who types its PIN, at once and with its
+    name; the invitation has the way there and is mailed. A room somebody is
+    in cannot be deleted."""
+    reg = Registrar(users={"tester": "right"})
+    ua = UA("speedport", NODES["speedport"])
+
+    def post(url, form=None):
+        return get(url, method="POST", data=json.dumps(form or {}).encode(), timeout=10)
+
+    def room():
+        return next((r for r in status()["ConferenceRooms"] or [] if r["name"] == "Family call"), None)
+
+    scenario = {"format": 1, "start": "pin", "blocks": {
+        "pin": {"type": "room", "by_pin": True, "prompt": {"files": ["enter_pin.wav"]},
+                "invalid": {"files": ["pin_wrong.wav"]}, "exhausted": "end", "announce": ["joined.wav"]},
+        "end": {"type": "hangup"}}}
+    try:
+        assert post("/api/scenario/add", {"name": "Rooms", "document": json.dumps(scenario)})[0] == 200
+        code, body = post("/api/account?node=speedport", {
+            "preset": "other", "account": "rooms", "user": "tester", "password": "right",
+            "server": f"{ua.ip}:{reg.port}", "number": "+49 30 23125100", "scenario": "rooms.json"})
+        assert code == 200, body
+        assert get("/api/room", auth=None, method="POST", data=b"{}")[0] == 401
+        new = {"name": "Family call", "pin": "482915", "listen_pin": "904733", "max_participants": 5}
+        code, body = post("/api/room", new)
+        assert code == 200, body
+        assert post("/api/room", {**new, "name": "Another"})[0] == 400       # the same PIN
+        r = room()
+        assert r["participants"] == 0 and "482915" not in json.dumps(status())
+        url = f"room={r['room']}"
+
+        code, body = get(f"/api/room/invitation?{url}")
+        inv = json.loads(body)
+        assert code == 200 and inv["mail"], body
+        way = next(w for w in inv["ways"] if w["number"] == "+493023125100")
+        assert "+493023125100,,482915" in way["text"] and "904733" in way["text"]
+        code, body = post(f"/api/room/invitation?{url}", {"number": way["number"], "to": "anna@example.org"})
+        assert code == 200, body
+        with urllib.request.urlopen("http://mail:8025", timeout=3) as f:
+            mails = [m for m in json.load(f) if m["to"] == ["anna@example.org"]]
+        assert len(mails) == 1 and "482915" in json.dumps(mails)
+
+        calls_ = []
+        for pin in ("482915", "904733"):
+            c = ua.call("tester")
+            assert c.invite() == 200
+            time.sleep(0.7)
+            c.rtp.send_rfc4733(pin)
+            calls_.append(c)
+        assert wait_for(lambda: room()["participants"] == 2, 10), status()["Rooms"]
+        assert sorted(m["Role"] for x in status()["Rooms"] for m in x["Members"]) == ["listener", "speaker"]
+        assert post(f"/api/room/delete?{url}")[0] == 409
+        for c in calls_:
+            c.hangup()
+        assert wait_for(lambda: not calls())
+
+        assert post(f"/api/room/delete?{url}")[0] == 200 and not room()
+        assert post("/api/account/delete?node=speedport&account=rooms")[0] == 200
+        file = next(s for s in status()["Scenarios"] if s["base"] == "rooms.json")["file"]
+        assert post("/api/scenario/delete?file=" + file)[0] == 200
+    finally:
+        ua.close()
+        reg.close()

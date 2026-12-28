@@ -39,6 +39,10 @@ typedef struct {
     unsigned            key_count;
     unsigned            invalid_count;
 
+    pj_bool_t           asking;         /* room by PIN: for the PIN */
+    char                room[64];       /* the room of the PIN */
+    pj_bool_t           listens;        /* it is one for listening only */
+
     enum { REC_GREETING, REC_BEEP, REC_ON } rec;        /* record block */
 
     engine_var_t           vars[ENGINE_VARS_MAX];

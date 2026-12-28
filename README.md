@@ -21,9 +21,9 @@ over public networks without traditional telephone infrastructure.
 > Messages callers leave are played, downloaded and deleted on the status page,
 > and can be mailed.
 >
-> This page describes the main branch. The step-by-step scenario editor, the
-> page on a phone and speech in the one-file setup are not in 0.4.0; they come
-> with 0.5.0.
+> This page describes the main branch. The step-by-step scenario editor,
+> conference rooms with PINs, the page on a phone and speech in the one-file
+> setup are not in 0.4.0; they come with 0.5.0.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/status-dark.webp">
@@ -133,7 +133,10 @@ upload a file.
   changes its steps. Then choose it in an account.
 - **Messages by mail**, with the recording: "Mail settings…" under
   Messages on the page. Gmail, GMX and iCloud need only your login there.
-- **Calls out** ("Call in…" on a room) are off until `dial_allow` (Nodes, "Config")
+- **Conference rooms**: "New room…" under Rooms gives a room a name and a PIN;
+  one number does for all of them, if its scenario has a "Conference room" step.
+  "Copy invitation…" has what the others need.
+- **Calls out** ("Call a number…" on a room) are off until `dial_allow` (Nodes, "Config")
   allows numbers; every call costs what your provider
   charges ([apps/tad-control](apps/tad-control/README.md)).
 - **SIP providers and trunks** work without a router in between:

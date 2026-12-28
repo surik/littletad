@@ -227,6 +227,24 @@ type Configure struct {
 	DialAllow         []string  `json:"dial_allow"`
 	IncomingTimeoutMS int       `json:"incoming_timeout_ms,omitempty"`
 	Fallback          *Fallback `json:"fallback,omitempty"`
+	Rooms             []Room    `json:"rooms,omitempty"`
+}
+
+// Room is a conference room callers find by its PIN.
+type Room struct {
+	Room      string `json:"room"`           // its id, in scenarios and events
+	Name      string `json:"name,omitempty"` // for people
+	PIN       string `json:"pin"`
+	ListenPIN string `json:"listen_pin,omitempty"`       // whoever has this one is not heard
+	Max       int    `json:"max_participants,omitempty"` // 0: what the node is set to
+}
+
+// Title is the name of the room, or its id without one.
+func (r Room) Title() string {
+	if r.Name != "" {
+		return r.Name
+	}
+	return r.Room
 }
 
 // Account is a SIP account the node answers for (and registers, with a

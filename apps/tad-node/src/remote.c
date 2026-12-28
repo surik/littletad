@@ -1241,6 +1241,88 @@ static int parse_account(perr_t *e, const cJSON *o, unsigned i, tad_acc_spec_t *
     return 0;
 }
 
+/* A PIN of rooms[i]: 4 to 8 digits. Messages do not show it. */
+static int parse_pin(perr_t *e, const cJSON *o, unsigned i, const char *name,
+                     pj_bool_t required, char *dst)
+{
+    const cJSON *v = cJSON_GetObjectItemCaseSensitive(o, name);
+    size_t n;
+
+    if (!required && (v == NULL || cJSON_IsNull(v)))
+        return 0;
+    n = cJSON_IsString(v) ? strlen(v->valuestring) : 0;
+    if (n < ROOM_PIN_MIN || n > ROOM_PIN_MAX ||
+        strspn(v->valuestring, "0123456789") != n)
+        return cfg_bad(e, "rooms[%u].%s: %d to %d digits", i, name,
+                       ROOM_PIN_MIN, ROOM_PIN_MAX);
+    strcpy(dst, v->valuestring);
+    return 0;
+}
+
+/* Does one of two PINs begin with the other? "" is none. */
+static pj_bool_t pins_clash(const char *a, const char *b)
+{
+    size_t n = PJ_MIN(strlen(a), strlen(b));
+
+    return n > 0 && strncmp(a, b, n) == 0;
+}
+
+/* The rooms callers find by PIN. No PIN may begin with another: the node
+ * takes one as soon as it is complete. */
+static int parse_rooms(perr_t *e, const cJSON *list, tad_room_conf_t **out,
+                       unsigned *count)
+{
+    const cJSON *o, *v;
+    unsigned i = 0;
+
+    if (list == NULL || cJSON_IsNull(list))
+        return 0;
+    if (!cJSON_IsArray(list) || cJSON_GetArraySize(list) > ROOM_CONF_MAX)
+        return cfg_bad(e, "rooms: a list of at most %d", ROOM_CONF_MAX);
+    *out = calloc((size_t)cJSON_GetArraySize(list) + 1, sizeof(**out));
+    if (*out == NULL)
+        return cfg_bad(e, "rooms: out of memory");
+    cJSON_ArrayForEach(o, list) {
+        tad_room_conf_t *r = &(*out)[i];
+        size_t n;
+
+        v = cJSON_GetObjectItemCaseSensitive(o, "room");
+        n = cJSON_IsString(v) ? strlen(v->valuestring) : 0;
+        if (n == 0 || n >= sizeof(r->id) ||
+            strspn(v->valuestring, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-.") != n)
+            return cfg_bad(e, "rooms[%u].room: letters, digits, _ - .; at "
+                           "most %d", i, (int)sizeof(r->id) - 1);
+        strcpy(r->id, v->valuestring);
+        if (parse_pin(e, o, i, "pin", PJ_TRUE, r->pin) != 0 ||
+            parse_pin(e, o, i, "listen_pin", PJ_FALSE, r->listen_pin) != 0)
+            return -1;
+        v = cJSON_GetObjectItemCaseSensitive(o, "max_participants");
+        if (v && !cJSON_IsNull(v)) {
+            if (!cJSON_IsNumber(v) || v->valuedouble != v->valueint ||
+                v->valueint < 1 || v->valueint > 1000)
+                return cfg_bad(e, "rooms[%u].max_participants: a whole number "
+                               "1..1000", i);
+            r->max = (unsigned)v->valueint;
+        }
+        if (pins_clash(r->pin, r->listen_pin))
+            return cfg_bad(e, "rooms[%u].listen_pin: one PIN of the room "
+                           "begins with the other", i);
+        for (unsigned j = 0; j < i; j++) {
+            const tad_room_conf_t *q = &(*out)[j];
+            if (strcmp(q->id, r->id) == 0)
+                return cfg_bad(e, "rooms[%u].room: duplicate", i);
+            if (pins_clash(q->pin, r->pin) || pins_clash(q->pin, r->listen_pin) ||
+                pins_clash(q->listen_pin, r->pin) ||
+                pins_clash(q->listen_pin, r->listen_pin))
+                return cfg_bad(e, "rooms[%u]: a PIN begins with one of "
+                               "rooms[%u], or that with it", i, j);
+        }
+        i++;
+    }
+    *count = i;
+    return 0;
+}
+
 /* Everything of node.configure, checked before any of it is applied. */
 typedef struct {
     tad_acc_spec_t   *accounts;
@@ -1256,6 +1338,8 @@ typedef struct {
     regex_t          dial_allow[DIAL_ALLOW_MAX];
     unsigned         dial_allow_cnt;
     pj_bool_t        has_dial_allow;
+    tad_room_conf_t  *rooms;
+    unsigned         room_cnt;
 } conf_t;
 
 static void conf_release(conf_t *c)
@@ -1265,6 +1349,7 @@ static void conf_release(conf_t *c)
             scenario_free(j < TAD_LINES_MAX ? c->accounts[i].line[j].scenario
                                            : c->accounts[i].scenario);   /* those not taken */
     free(c->accounts);
+    free(c->rooms);
     for (unsigned i = 0; i < c->dial_allow_cnt; i++)
         regfree(&c->dial_allow[i]);
     c->dial_allow_cnt = 0;
@@ -1298,6 +1383,10 @@ static int conf_parse(perr_t *e, const cJSON *data, conf_t *c)
         }
         c->account_cnt = i;
     }
+
+    if (parse_rooms(e, cJSON_GetObjectItemCaseSensitive(data, "rooms"),
+                    &c->rooms, &c->room_cnt) != 0)
+        return -1;
 
     v = cJSON_GetObjectItemCaseSensitive(data, "codecs");
     if (v && !cJSON_IsNull(v)) {
@@ -1384,6 +1473,8 @@ static void node_configure(const char *id, cJSON *data)
         reply(id, rc == -1 ? "bad_request" : "internal", err);
         return;
     }
+    rooms_configure(c.rooms, c.room_cnt);
+    c.rooms = NULL;                     /* now owned by the rooms */
     accounts_set_remote_dtmf(c.dtmf);
     node_set_codecs(c.has_codecs ? c.codecs : NULL, c.codec_cnt, PJ_TRUE,
                     err, sizeof(err));
@@ -1402,8 +1493,9 @@ static void node_configure(const char *id, cJSON *data)
         c.dial_allow_cnt = 0;           /* now owned by node */
     }
     conf_release(&c);
-    PJ_LOG(3, (THIS_FILE, "configured: %u account(s) from the control plane, "
-               "call limit %u", c.account_cnt, node_call_limit()));
+    PJ_LOG(3, (THIS_FILE, "configured: %u account(s), %u room(s) from the control "
+               "plane, call limit %u", c.account_cnt, c.room_cnt,
+               node_call_limit()));
     reply(id, NULL, NULL);
 }
 /* ---- incoming messages (pjsua thread) -------------------------------------- */

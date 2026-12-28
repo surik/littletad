@@ -74,7 +74,7 @@
     section h2 { margin-top: 1.2rem; }
     #recent h2 { margin-top: 2.2rem; }
     html[data-tab] section { display: none; scroll-margin-top: 100rem; }
-    html[data-tab=calls] :is(#calls, #recent), html[data-tab=messages] #messages, html[data-tab=accounts] #accounts,
+    html[data-tab=calls] :is(#calls, #recent), html[data-tab=rooms] #rooms, html[data-tab=messages] #messages, html[data-tab=accounts] #accounts,
     html[data-tab=scenarios] #scenarios, html[data-tab=sounds] #sounds, html[data-tab=nodes] #nodes { display: block; }
 
     /* a narrow window: the tabs in a line of their own */
@@ -155,6 +155,12 @@
     /* a long name breaks inside the card; the buttons move under it */
     .room .who { min-width: 0; overflow-wrap: anywhere; }
     .room .r { display: flex; gap: .3rem; align-items: center; margin-left: auto; }
+    /* those that are set up, on their own tab */
+    .room .title { min-width: 0; overflow-wrap: anywhere; }
+    .room .pins { display: flex; flex-wrap: wrap; gap: .2rem 1.2rem; }
+    .room .pins .mono { font-size: 16px; }
+    .room .acts { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .6rem; }
+    .note { border-radius: 10px; background: var(--warnbg); color: var(--warn); padding: .6rem .9rem; margin: 0 0 .75rem; }
 
     .bar { display: inline-block; width: 5rem; height: .4rem; border-radius: 3px; background: var(--line); vertical-align: middle; margin-right: .4rem; overflow: hidden; }
     .bar b { display: block; height: 100%; background: var(--ok); }
@@ -201,19 +207,23 @@
     .small-form button.on { background: var(--dan); color: #fff; border-color: var(--dan); }
 
     /* a choice on top, then fields, two in a row where they are short */
-    dialog:is(#account, #mail, #scenario, #sound) { width: min(30rem, 94vw); }
-    :is(#account, #mail, #scenario, #sound) .pick:not([hidden]) { display: flex; flex-wrap: wrap; gap: .4rem; margin: 0 0 .7rem; padding: 0; border: 0; }
-    :is(#account, #mail, #scenario, #sound) .pick label { margin: 0; padding: .25rem .8rem; border: 1px solid var(--line); border-radius: 6px; color: var(--t); cursor: pointer; }
-    :is(#account, #mail, #scenario, #sound) .pick label:has(:checked) { color: var(--acc); background: var(--accbg); border-color: var(--acc); }
-    :is(#account, #mail, #scenario, #sound) .pick label:has(:focus-visible) { outline: 2px solid var(--acc); outline-offset: 1px; }
-    :is(#account, #mail, #scenario, #sound) .pick input { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; opacity: 0; pointer-events: none; }
-    :is(#account, #mail, #scenario, #sound) .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 .9rem; }
-    :is(#account, #mail, #scenario, #sound) :is(input, select) { height: 2.4rem; }
-    :is(#account, #mail, #scenario, #sound) .grid .hint { grid-column: 1 / -1; }
-    :is(#account, #mail, #scenario, #sound) .rest { border-top: 1px solid var(--line); padding-top: .7rem; }
-    @media (max-width: 30rem) { :is(#account, #mail, #scenario, #sound) .grid { grid-template-columns: minmax(0, 1fr); } }
+    dialog:is(#account, #mail, #scenario, #sound, #room, #invitation) { width: min(30rem, 94vw); }
+    :is(#account, #mail, #scenario, #sound, #room, #invitation) .pick:not([hidden]) { display: flex; flex-wrap: wrap; gap: .4rem; margin: 0 0 .7rem; padding: 0; border: 0; }
+    :is(#account, #mail, #scenario, #sound, #room, #invitation) .pick label { margin: 0; padding: .25rem .8rem; border: 1px solid var(--line); border-radius: 6px; color: var(--t); cursor: pointer; }
+    :is(#account, #mail, #scenario, #sound, #room, #invitation) .pick label:has(:checked) { color: var(--acc); background: var(--accbg); border-color: var(--acc); }
+    :is(#account, #mail, #scenario, #sound, #room, #invitation) .pick label:has(:focus-visible) { outline: 2px solid var(--acc); outline-offset: 1px; }
+    :is(#account, #mail, #scenario, #sound, #room, #invitation) .pick input { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; opacity: 0; pointer-events: none; }
+    :is(#account, #mail, #scenario, #sound, #room, #invitation) .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 .9rem; }
+    :is(#account, #mail, #scenario, #sound, #room, #invitation) :is(input, select) { height: 2.4rem; }
+    :is(#account, #mail, #scenario, #sound, #room, #invitation) .grid .hint { grid-column: 1 / -1; }
+    :is(#account, #mail, #scenario, #sound, #room, #invitation) .rest { border-top: 1px solid var(--line); padding-top: .7rem; }
+    @media (max-width: 30rem) { :is(#account, #mail, #scenario, #sound, #room, #invitation) .grid { grid-template-columns: minmax(0, 1fr); } }
 
-    #sound textarea { display: block; width: 100%; box-sizing: border-box; margin-top: .2rem; padding: .4rem .5rem; font: inherit; font-size: 14px; color: var(--t); background: var(--card); border: 1px solid var(--line); border-radius: 6px; resize: vertical; }
+    /* a field and its button */
+    .small-form .with { display: flex; gap: .4rem; margin-top: .2rem; }
+    .small-form .with input { flex: 1; min-width: 0; margin: 0; }
+
+    :is(#sound, #invitation) textarea { display: block; width: 100%; box-sizing: border-box; margin-top: .2rem; padding: .4rem .5rem; font: inherit; font-size: 14px; color: var(--t); background: var(--card); border: 1px solid var(--line); border-radius: 6px; resize: vertical; }
     .small-form .ok { color: var(--ok); margin: 0 0 .7rem; font-size: 13px; }
     .small-form .btns .sp { flex: 1; }
     #mail .btns { flex-wrap: wrap; }
@@ -268,6 +278,13 @@
     #steps #st-text { height: 70vh; font: 12.5px/1.45 ui-monospace, Menlo, monospace; tab-size: 2; }
     #steps input[type=checkbox] { display: inline-block; width: 1.1rem; height: 1.1rem; margin: 0 .5rem 0 0; vertical-align: -.2rem; }
     #steps .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 .9rem; align-items: end; }
+    #invitation .rest { margin-top: .8rem; }
+    .room .tag { font-weight: 400; }
+    #steps .how { margin: 0 0 .7rem; padding: 0; border: 0; }
+    #steps .how label { display: flex; gap: .6rem; margin: 0 0 .4rem; padding: .45rem .7rem; border: 1px solid var(--line); border-radius: 8px; color: var(--t); font-size: 14px; cursor: pointer; }
+    #steps .how label:has(:checked) { background: var(--accbg); border-color: var(--acc); }
+    #steps .how input { width: auto; height: auto; margin: .2rem 0 0; flex: none; }
+    #steps .how small { display: block; font-size: 12.5px; color: var(--t2); }
     #steps .line { display: flex; gap: .5rem; align-items: center; margin-top: .3rem; }
     #steps .line > * { margin-top: 0; }
     #steps .line :is(select, input) { flex: 1; min-width: 0; }
@@ -365,7 +382,7 @@
     // before anything is drawn; an address without a tab is that of the calls
     function setTab() {
       var t = location.hash.slice(1);
-      document.documentElement.dataset.tab = /^(messages|accounts|scenarios|sounds|nodes)$/.test(t) ? t : 'calls';
+      document.documentElement.dataset.tab = /^(rooms|messages|accounts|scenarios|sounds|nodes)$/.test(t) ? t : 'calls';
     }
     setTab();
   </script>
@@ -426,6 +443,52 @@
         <button type="submit" id="in-call" class="primary">Call</button>
       </div>
     </form>
+  </dialog>
+
+  <dialog id="room" class="small-form">
+    <form id="ro-form" autocomplete="off">
+      <h3 id="ro-title"></h3>
+      <label>Name
+        <input id="ro-name" required maxlength="40" autocomplete="off" placeholder="Family call"></label>
+      <label for="ro-pin">PIN, 4 to 8 digits
+        <span class="with"><input id="ro-pin" class="mono" required inputmode="numeric" pattern="[0-9]{4,8}" title="4 to 8 digits" maxlength="8" autocomplete="off">
+          <button type="button" id="ro-new">New PIN</button></span></label>
+      <div class="grid">
+        <label>PIN for listening only
+          <input id="ro-listen" class="mono" inputmode="numeric" pattern="[0-9]{4,8}" title="4 to 8 digits" maxlength="8" autocomplete="off" placeholder="none"></label>
+        <label>At most
+          <select id="ro-max"></select></label>
+      </div>
+      <p id="ro-err" class="err" role="alert" hidden></p>
+      <div class="btns">
+        <button type="button" id="ro-delete" class="danger">Delete</button>
+        <span class="sp"></span>
+        <button type="button" id="ro-close">Close</button>
+        <button type="submit" id="ro-save" class="primary">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="invitation" class="small-form">
+    <h3 id="iv-title"></h3>
+    <p id="iv-none" class="muted" hidden>No phone number leads into this room yet. Add the step “Conference room” to a scenario (Scenarios, Edit…) and choose that scenario in an account.</p>
+    <div id="iv-some">
+      <label id="iv-numberbox">Number to call
+        <select id="iv-number"></select></label>
+      <label>Text to send
+        <textarea id="iv-text" rows="7" readonly></textarea></label>
+      <p id="iv-tap" class="muted">“One tap” is for a phone: the commas are pauses, then it types the digits.</p>
+      <div class="btns"><button type="button" id="iv-copy" class="primary">Copy</button></div>
+      <form id="iv-form" class="rest" novalidate>
+        <label for="iv-to">Or send it by e-mail to
+          <span class="with"><input id="iv-to" type="email" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="anna@example.org">
+            <button type="submit" id="iv-send">Send</button></span></label>
+      </form>
+      <p id="iv-nomail" class="muted">Once mail is set up (Messages, Mail settings…), it can be sent from here, too.</p>
+    </div>
+    <p id="iv-err" class="err" role="alert" hidden></p>
+    <p id="iv-ok" class="ok" role="status" hidden></p>
+    <div class="btns"><button type="button" id="iv-close">Close</button></div>
   </dialog>
 
   <dialog id="sound" class="small-form">
@@ -779,6 +842,172 @@
         })
         .catch(function () { invError('request failed'); })
         .then(function () { invCall.disabled = false; });
+    });
+
+    // [data-room-edit] opens a room that callers find by its PIN, or a new one
+    var ro = document.getElementById('room');
+    var roID = '', roName = '', roTurn = 0;
+    function ro$(f) { return document.getElementById('ro-' + f); }
+    function roSay(text) {
+      ro$('err').textContent = text || '';
+      ro$('err').hidden = !text;
+    }
+    function roPIN() {       // the control plane says so if it is too close to another
+      for (;;) {
+        var n = crypto.getRandomValues(new Uint32Array(1))[0];
+        if (n < 4294800000) return String(100000 + n % 900000);
+      }
+    }
+    function roMax(n) {
+      var all = [5, 10, 25, 50];
+      if (n && all.indexOf(n) < 0) all.push(n);
+      var opts = all.sort(function (a, b) { return a - b; }).map(function (v) { return new Option(v + ' people', v); });
+      if (!n) opts.unshift(new Option('as the node has it', 0));
+      ro$('max').replaceChildren.apply(ro$('max'), opts);
+      ro$('max').value = n;
+    }
+    document.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-room-edit]');
+      if (!b) return;
+      var turn = ++roTurn;
+      roID = b.dataset.roomEdit;
+      ro$('form').reset();
+      ['name', 'pin', 'listen'].forEach(function (f) { ro$(f).value = ''; });
+      roMax(10);
+      roSay('');
+      ro$('title').textContent = roID ? 'Room ' + b.dataset.title : 'New room';
+      roName = b.dataset.title || '';
+      ro$('delete').hidden = !roID;
+      ro$('save').disabled = !!roID;
+      if (!roID) ro$('pin').value = roPIN();
+      busy++;
+      ro.showModal();
+      if (!roID) return;
+      fetch('/api/room?room=' + encodeURIComponent(roID), {cache: 'no-store'})
+        .then(function (r) {
+          return r.text().then(function (t) {
+            if (!r.ok) throw new Error(t.trim() || r.statusText);
+            return JSON.parse(t);
+          });
+        })
+        .then(function (m) {
+          if (turn !== roTurn) return;
+          ro$('name').value = m.name || m.room;
+          ro$('pin').value = m.pin;
+          ro$('listen').value = m.listen_pin || '';
+          roMax(m.max_participants || 0);
+          ro$('save').disabled = false;
+        })
+        .catch(function (err) { if (turn === roTurn) roSay(err.message); });
+    });
+    ro$('new').addEventListener('click', function () { roSay(''); ro$('pin').value = roPIN(); });
+    ro$('close').addEventListener('click', function () { ro.close(); });
+    ro.addEventListener('close', function () { roTurn++; busy--; refresh(); });
+    function roPost(url, body, button) {
+      var turn = roTurn;
+      roSay('');
+      button.disabled = true;
+      fetch(url, {method: 'POST', body: body})
+        .then(function (r) {
+          return r.text().then(function (t) {
+            if (turn !== roTurn) return;
+            if (!r.ok) { roSay(t.trim() || r.statusText); return; }
+            ro.close();
+            show(t.trim());
+          });
+        })
+        .catch(function () { if (turn === roTurn) roSay('request failed'); })
+        .then(function () { button.disabled = false; });
+    }
+    ro$('form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      roPost('/api/room?room=' + encodeURIComponent(roID), JSON.stringify({
+        name: ro$('name').value, pin: ro$('pin').value, listen_pin: ro$('listen').value, max_participants: +ro$('max').value
+      }), ro$('save'));
+    });
+    ro$('delete').addEventListener('click', function () {
+      if (confirm('Delete the room ' + roName + '? Its PIN stops working.')) {
+        roPost('/api/room/delete?room=' + encodeURIComponent(roID), '', ro$('delete'));
+      }
+    });
+
+    // [data-invitation] shows how to get into a room, to copy or to mail
+    var iv = document.getElementById('invitation');
+    var ivID = '', ivWays = [], ivTurn = 0;
+    function iv$(f) { return document.getElementById('iv-' + f); }
+    function ivSay(text, ok) {
+      iv$('err').textContent = iv$('ok').textContent = text || '';
+      iv$('err').hidden = !text || !!ok;
+      iv$('ok').hidden = !text || !ok;
+    }
+    function ivDraw() {
+      var w = ivWays[iv$('number').selectedIndex];
+      iv$('text').value = w ? w.text : '';
+      iv$('tap').hidden = !w || w.text.indexOf('One tap') < 0;
+    }
+    document.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-invitation]');
+      if (!b) return;
+      var turn = ++ivTurn;
+      ivID = b.dataset.invitation;
+      iv$('title').textContent = 'Invitation to ' + b.dataset.title;
+      iv$('some').hidden = iv$('none').hidden = true;
+      iv$('to').value = '';
+      iv$('send').disabled = false;
+      ivSay('');
+      busy++;
+      iv.showModal();
+      fetch('/api/room/invitation?room=' + encodeURIComponent(ivID), {cache: 'no-store'})
+        .then(function (r) {
+          return r.text().then(function (t) {
+            if (!r.ok) throw new Error(t.trim() || r.statusText);
+            return JSON.parse(t);
+          });
+        })
+        .then(function (d) {
+          if (turn !== ivTurn) return;
+          ivWays = d.ways;
+          iv$('some').hidden = !ivWays.length;
+          iv$('none').hidden = !!ivWays.length;
+          iv$('numberbox').hidden = ivWays.length < 2;
+          iv$('form').hidden = !d.mail;
+          iv$('nomail').hidden = d.mail;
+          iv$('number').replaceChildren.apply(iv$('number'), ivWays.map(function (w) { return new Option(w.number); }));
+          ivDraw();
+        })
+        .catch(function (err) { if (turn === ivTurn) ivSay(err.message); });
+    });
+    iv$('number').addEventListener('change', function () { ivSay(''); ivDraw(); });
+    iv$('close').addEventListener('click', function () { iv.close(); });
+    iv.addEventListener('close', function () { ivTurn++; busy--; refresh(); });
+    iv$('copy').addEventListener('click', function () {
+      // without https a browser has no clipboard for a page: the old way
+      function old() {
+        iv$('text').select();
+        if (document.execCommand('copy')) ivSay('copied', true); else ivSay('Select the text and copy it.');
+      }
+      if (!navigator.clipboard) { old(); return; }
+      navigator.clipboard.writeText(iv$('text').value).then(function () { ivSay('copied', true); }, old);
+    });
+    iv$('form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var turn = ivTurn, to = iv$('to').value.trim();
+      if (!to || !iv$('to').checkValidity()) { ivSay('Type one e-mail address, as anna@example.org.'); return; }
+      ivSay('sending…', true);
+      iv$('send').disabled = true;
+      fetch('/api/room/invitation?room=' + encodeURIComponent(ivID), {
+        method: 'POST', body: JSON.stringify({number: ivWays[iv$('number').selectedIndex].number, to: to})
+      })
+        .then(function (r) {
+          return r.text().then(function (t) {
+            if (turn !== ivTurn) return;
+            if (!r.ok) { ivSay(t.trim() || r.statusText); return; }
+            ivSay('Sent to ' + to + '.', true);
+            iv$('to').value = '';
+          });
+        })
+        .catch(function () { if (turn === ivTurn) ivSay('request failed'); })
+        .then(function () { if (turn === ivTurn) iv$('send').disabled = false; });
     });
 
     // [data-play] plays a message in the player, outside the refreshed
@@ -1244,7 +1473,6 @@
       sc$('open').required = open;
       var hint = '';
       if (open) hint = 'Time zone ' + zone + ', as in your browser. The ready announcement says Monday to Friday, nine to six: with other hours, put your own after_hours.wav under Sounds.';
-      else if (pin && sc$('pin').value.length > 4) hint = 'The ready announcement asks for four digits: put your own enter_pin.wav under Sounds.';
       sc$('hint').textContent = hint;
       sc$('hint').hidden = !hint;
       if (!scNamed && !file) sc$('name').value = scFree(KINDS[kind]);
@@ -1286,7 +1514,6 @@
       if (e.target.name === 'from' && !scNamed) sc$('name').value = '';
       scDraw();
     });
-    sc$('pin').addEventListener('input', scDraw);
     sc$('name').addEventListener('input', function () { scNamed = sc$('name').value !== ''; });
     ['dragover', 'dragleave', 'drop'].forEach(function (ev) {
       sc$('filebox').addEventListener(ev, function (e) {
@@ -1522,6 +1749,7 @@
   </div>
   <nav class="tabs" aria-label="Sections">
     <a href="#calls"{{if .Calls}} class="busy"{{end}}>Calls{{if .Calls}} <b>{{.Calls}}</b>{{end}}</a>
+    <a href="#rooms">Rooms{{with .ConferenceRooms}} <b>{{len .}}</b>{{end}}</a>
     {{if .Voicemail}}<a href="#messages"{{if .NewMessages}} class="new"{{end}}>Messages{{if .NewMessages}} <b>{{.NewMessages}} new</b>{{end}}</a>{{end}}
     <a href="#accounts"{{if lt .Registered .SIPAccounts}} class="bad"{{end}}>Accounts{{if .SIPAccounts}} <b title="registered">{{.Registered}}/{{.SIPAccounts}}</b>{{end}}</a>
     <a href="#scenarios">Scenarios</a>
@@ -1553,15 +1781,15 @@
   {{range $rm := .Rooms}}
   <div class="room">
     <h3>
-      <span>{{.Name}} <span class="muted small">{{len .Members}} in room · {{since .Since}}{{if $multi}} · node {{.Node}}{{end}}</span></span>
+      <span class="title">{{$.RoomTitle .Name}} <span class="muted small">{{len .Members}} in room · {{since .Since}}{{if $multi}} · node {{.Node}}{{end}}</span></span>
       <span class="r">
         {{if .Through}}
         <button data-invite="/api/room/invite?node={{q .Node}}&amp;room={{q .Name}}"
-                data-room="{{.Name}}" data-through="{{json .Through}}">Call in…</button>
+                data-room="{{$.RoomTitle .Name}}" data-through="{{json .Through}}">Call a number…</button>
         {{end}}
         <button class="danger"
                 data-api="/api/room/end?node={{q .Node}}&amp;room={{q .Name}}"
-                data-confirm="End room {{.Name}}? Everyone in it is hung up.">End room</button>
+                data-confirm="End room {{$.RoomTitle .Name}}? Everyone in it is hung up.">End room</button>
       </span>
     </h3>
     <ul>
@@ -1583,7 +1811,7 @@
           {{end}}
           <button class="danger"
                   data-api="/api/call/hangup?node={{q $rm.Node}}&amp;call={{q .ID}}"
-                  data-confirm="Remove {{party .From}} from {{$rm.Name}}? Their call is hung up.">Remove</button>
+                  data-confirm="Remove {{party .From}} from {{$.RoomTitle $rm.Name}}? Their call is hung up.">Remove</button>
         </span>
       </li>
       {{end}}
@@ -1644,7 +1872,7 @@
       <td class="from">{{template "party" party .From}}{{if .Outgoing}}<div class="muted small">called by us</div>{{end}}</td>
       <td>{{if .Called}}<span class="mono">{{.Called}}</span>{{end}}<div class="muted small">{{.Account}}{{with .Line}} · {{.}}{{end}}</div></td>
       <td>{{if .Talk}}{{dur .Talk}}{{else}}<span class="muted">not answered</span>{{end}}</td>
-      <td>{{.LastRoom}}</td>
+      <td>{{$.RoomTitle .LastRoom}}</td>
       <td>{{reason .Reason .Outgoing}}{{if .Code}} <span class="muted">{{.Code}}</span>{{end}}</td>
       {{if $multi}}<td class="mono">{{.Node}}</td>{{end}}
     </tr>
@@ -1653,6 +1881,35 @@
 </div>
 {{else}}
 <p class="muted">None yet.</p>
+{{end}}
+</section>
+
+<section id="rooms">
+<h2>Rooms <span class="muted">{{with .AccountsReadOnly}}view only: {{.}}{{else}}one number for all: the PIN a caller types decides which room they join{{end}}</span>
+  <button class="btn" data-room-edit=""{{if .AccountsReadOnly}} disabled{{end}}>New room…</button></h2>
+{{if .ConferenceRooms}}
+{{if gt (len .RoomNumbers) 1}}
+<p class="note">{{range $node, $numbers := .RoomNumbers}}Node {{$node}} answers {{join $numbers ", "}}. {{end}}People who call numbers of different nodes do not hear each other, even with the same PIN: give out the number of one node.</p>
+{{else if not .RoomNumbers}}
+<p class="note">No phone number asks for a PIN yet: add the step “Conference room” to a scenario (<a href="#scenarios">Scenarios</a>, Edit…) and choose that scenario in an account.</p>
+{{end}}
+<div class="rooms">
+  {{range .ConferenceRooms}}
+  <div class="room" data-roomid="{{.ID}}" data-title="{{.Title}}">
+    <h3><span class="title">{{.Title}}</span>
+      {{if .In}}<span class="tag ok">{{.In}} in room</span>{{else}}<span class="tag">empty</span>{{end}}</h3>
+    <div class="pins"><span><span class="mono">{{.PIN}}</span> <span class="muted small">PIN</span></span>
+      {{- with .ListenPIN}}<span><span class="mono">{{.}}</span> <span class="muted small">listen only</span></span>{{end}}</div>
+    {{with .Max}}<div class="muted small">at most {{.}} people</div>{{end}}
+    <div class="acts">
+      <button data-invitation="{{.ID}}" data-title="{{.Title}}">Copy invitation…</button>
+      {{if not $.AccountsReadOnly}}<button data-room-edit="{{.ID}}" data-title="{{.Title}}">Edit…</button>{{end}}
+    </div>
+  </div>
+  {{end}}
+</div>
+{{else}}
+<p class="muted">No rooms yet. Each has a name and a PIN; who calls and types it is in the room.</p>
 {{end}}
 </section>
 

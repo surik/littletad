@@ -368,8 +368,43 @@ static void test_record(void)
 #undef X
 }
 
+/* room: one it names, or the one of the PIN the caller types */
+static void test_room(void)
+{
+#define ROOM(more) DOC("\"a\": {\"type\": \"room\"" more "}, \"x\": {\"type\": \"hangup\"}")
+    scenario_t *sc = parse(ROOM(", \"by_pin\": true, \"prompt\": {\"files\": [\"p.wav\"]},"
+                                " \"invalid\": {\"files\": [\"w.wav\"]}, \"exhausted\": \"x\","
+                                " \"announce\": [\"j.wav\"], \"full\": \"x\""));
+    const sc_block_t *b;
+
+    CHECK(sc != NULL);
+    if (sc) {
+        b = &sc->blocks[scenario_find(sc, "a")];
+        CHECK(b->type == SC_ROOM && b->by_pin && b->room == NULL);
+        CHECK(b->attempts == 3 && b->play.count == 1 && b->invalid_play.count == 1);
+        CHECK(b->announce.count == 1);
+        CHECK(b->exhausted == scenario_find(sc, "x") && b->full == b->exhausted);
+        scenario_free(sc);
+    }
+    sc = parse(ROOM(", \"by_pin\": false, \"room\": \"meeting\""));
+    CHECK(sc != NULL);
+    if (sc) {
+        b = &sc->blocks[scenario_find(sc, "a")];
+        CHECK(!b->by_pin && b->attempts == 0);
+        CHECK_STR(b->room, "meeting");
+        scenario_free(sc);
+    }
+    refused(ROOM(""), "blocks.a.room: required");
+    refused(ROOM(", \"by_pin\": 1, \"room\": \"m\""), "blocks.a.by_pin: true or false");
+    refused(ROOM(", \"by_pin\": true, \"room\": \"m\""), "blocks.a.room: unknown field");
+    refused(ROOM(", \"by_pin\": true, \"role\": \"listener\""), "blocks.a.role: unknown field");
+    refused(ROOM(", \"room\": \"m\", \"prompt\": {\"files\": [\"p\"]}"), "blocks.a.prompt: unknown field");
+#undef ROOM
+}
+
 int main(void)
 {
+    test_room();
     test_record();
     test_hours();
     test_hours_errors();

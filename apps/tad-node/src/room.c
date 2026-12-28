@@ -2,6 +2,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* Rooms: conferences of calls on this node. See room.h. */
 #include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "session.h"
@@ -20,6 +21,8 @@ static struct {
     unsigned            count;
     unsigned            next_serial;
     tad_room_observer_t  obs;
+    tad_room_conf_t     *conf;           /* set up beforehand */
+    unsigned            conf_count;
 } rm;
 
 static pj_int64_t wall_ms(void)
@@ -70,6 +73,57 @@ void room_foreach(void (*fn)(tad_room_t *r, void *arg), void *arg)
         fn(r, arg);
         r = next;
     }
+}
+
+/* ---- rooms set up beforehand ------------------------------------------- */
+
+static unsigned limit(const char *id, unsigned max)
+{
+    for (unsigned i = 0; i < rm.conf_count; i++)
+        if (strcmp(rm.conf[i].id, id) == 0)
+            max = rm.conf[i].max;
+    return max ? PJ_MIN(max, ROOM_MAX_LIMIT) : settings()->room_size;
+}
+
+void rooms_configure(tad_room_conf_t *list, unsigned count)
+{
+    free(rm.conf);
+    rm.conf = list;
+    rm.conf_count = count;
+    for (unsigned i = 0; i < count; i++) {
+        tad_room_t *r = room_find(list[i].id);
+        if (r)
+            r->max = limit(r->id, 0);
+    }
+}
+
+const tad_room_conf_t *room_by_pin(const char *pin, tad_role_t *role)
+{
+    if (pin[0] == '\0')
+        return NULL;                    /* listen_pin may be "" */
+    for (unsigned i = 0; i < rm.conf_count; i++) {
+        const tad_room_conf_t *c = &rm.conf[i];
+        if (strcmp(c->pin, pin) == 0) {
+            *role = TAD_ROLE_SPEAKER;
+            return c;
+        }
+        if (strcmp(c->listen_pin, pin) == 0) {
+            *role = TAD_ROLE_LISTENER;
+            return c;
+        }
+    }
+    return NULL;
+}
+
+unsigned room_pin_longest(void)
+{
+    size_t n = 0;
+
+    for (unsigned i = 0; i < rm.conf_count; i++) {
+        n = PJ_MAX(n, strlen(rm.conf[i].pin));
+        n = PJ_MAX(n, strlen(rm.conf[i].listen_pin));
+    }
+    return (unsigned)n;
 }
 
 pj_bool_t room_full(const char *id)
@@ -158,7 +212,7 @@ static tad_room_t *room_create(const char *id, unsigned max)
     pj_ansi_strxcpy(r->id, id, sizeof(r->id));
     r->serial = rm.next_serial++;
     r->created_ms = wall_ms();
-    r->max = max ? PJ_MIN(max, ROOM_MAX_LIMIT) : settings()->room_size;
+    r->max = limit(id, max);
     r->player = PJSUA_INVALID_ID;
     r->player_port = PJSUA_INVALID_ID;
     r->recorder = PJSUA_INVALID_ID;

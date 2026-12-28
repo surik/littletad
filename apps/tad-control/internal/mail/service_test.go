@@ -190,3 +190,27 @@ func TestServiceFixedAndBroken(t *testing.T) {
 		t.Error("bad settings of the environment taken")
 	}
 }
+
+// A text goes to one address, and only to that.
+func TestServiceSend(t *testing.T) {
+	srv := start(t, false, true)
+	s, _ := service(t, filepath.Join(t.TempDir(), "mail.json"), Config{})
+	if err := s.Send(t.Context(), "anna@example.org", "x", "y"); !errors.Is(err, ErrOff) || s.On() {
+		t.Errorf("off: %v", err)
+	}
+	if err := s.Set(Config{Server: srv.addr, User: "me@example.org", Password: "hush", To: "you@example.org"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, to := range []string{"", "anna", "a@example.org, b@example.org", "a@example.org\r\nBcc: b@example.org"} {
+		if err := s.Send(t.Context(), to, "x", "y"); err == nil || Sent(err) {
+			t.Errorf("%q: %v", to, err)
+		}
+	}
+	if err := s.Send(t.Context(), " anna@example.org ", "Conference call: Äpfel\r\nBcc: b@example.org", "+49 30, PIN 1\n"); err != nil {
+		t.Fatal(err)
+	}
+	m := mails(t, srv, 1)[0]
+	if len(m.to) != 1 || !strings.Contains(m.to[0], "anna@example.org") || strings.Contains(m.body, "\nBcc:") {
+		t.Errorf("mail: %+v", m)
+	}
+}

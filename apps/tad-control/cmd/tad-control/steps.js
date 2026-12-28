@@ -21,13 +21,19 @@
     dial: ['Call someone', 'Connects the caller to a phone', () => ({uri: '', timeout_s: 20, failed: end()})],
     hours: ['Opening hours', 'One way when you are open, another when closed', () => ({timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC', week: Object.fromEntries(WORK.map(d => [d, ['09:00-18:00']])), open: end(), closed: end()})],
     input: ['Ask for a PIN', 'The caller types a number', () => ({prompt: {files: ['enter_pin.wav']}, digits: 4, next: end(), invalid: {files: ['pin_wrong.wav']}, attempts: 3, exhausted: end()})],
-    room: ['Conference room', 'The caller joins the others in it', () => ({room: 'meeting', announce: ['joined.wav']})],
+    room: ['Conference room', 'The caller joins the others in it', () => ({...byPIN(), announce: ['joined.wav']})],
     answer: ['Ring first', 'Lets the phones at home ring before it answers', () => ({ring_s: 5, next: end()})],
     tone: ['Tone', 'Ringing or busy', () => ({tone: 'ringback', s: 5, next: end()})],
     wait: ['Wait', 'Some seconds of nothing', () => ({s: 2, next: end()})],
     transfer: ['Transfer', 'Hands the call over and is out of it', () => ({uri: ''})],
     hangup: ['Hang up', 'Ends the call, or refuses it with a code', () => ({code: 486})],
   };
+
+  // a room is the one of the PIN, or always the same: what each has of its own
+  const byPIN = () => ({by_pin: true, prompt: {files: ['enter_pin.wav']}, invalid: {files: ['pin_wrong.wav']}, attempts: 3, exhausted: end()});
+  const PIN_ONLY = ['by_pin', 'prompt', 'invalid', 'attempts', 'exhausted', 'silence'], ONE_ONLY = ['room', 'role', 'max_participants'];
+  const rooms = () => [...app.querySelectorAll('[data-roomid]')].map(r => [r.dataset.roomid, r.dataset.title]);
+  const roomName = id => rooms().find(r => r[0] === id)?.[1] || id;
 
   // the fields of each: [where, form, label, more]; min, max: what a node takes
   const POSITIVE = {min: 1, max: 600};
@@ -52,17 +58,21 @@
       ['play_to_callee', 'files', 'Tells them first', {more: 1}]],
     hours: [['week', 'week', 'Open'], ['open', 'to', 'When open'], ['closed', 'to', 'When closed'],
       ['holidays', 'dates', 'Holidays'], ['holiday', 'to', 'On a holiday', {none: 'as when closed'}], ['timezone', 'text', 'Time zone', {more: 1}]],
-    room: [['room', 'text', 'Room'], ['announce', 'files', 'Plays first'], ['role', 'role', 'The caller', {more: 1}], ['full', 'to', 'Room is full', {more: 1}]],
+    room: [['by_pin', 'how', 'Joins'], ['room', 'room', 'Room'], ['prompt.files', 'files', 'Asks for the PIN with'], ['invalid.files', 'files', 'Wrong PIN plays'],
+      ['attempts', 'num', 'Tries', {min: 1, max: 100, eg: 3}], ['exhausted', 'to', 'After the last try'], ['announce', 'files', 'Plays before joining'], ['full', 'to', 'Room is full'],
+      ['silence', 'silence', 'No key', {more: 1}], ['role', 'role', 'The caller', {more: 1}]],
     tone: [['tone', 'tone', 'Tone'], ['s', 'sec', 'For', {max: 3600}], ['next', 'to', 'Then'], ['any_key', 'to', 'Any key', {more: 1, none: 'plays on'}]],
     wait: [['s', 'sec', 'For', {min: 1, max: 3600}], ['next', 'to', 'Then']],
     transfer: [['uri', 'uri', 'To']],
     hangup: [['code', 'num', 'Code, if nothing has answered', {min: 400, max: 699, eg: 486}]],
   };
-  const fieldsOf = b => (FIELDS[b.type] || []).filter(f => !(f[0] === 'digits' && (b.mask || b.until)));
+  const fieldsOf = b => (FIELDS[b.type] || []).filter(f => !(f[0] === 'digits' && (b.mask || b.until))
+    && !(b.type === 'room' && f[0] !== 'by_pin' && (b.by_pin ? ONE_ONLY : PIN_ONLY).includes(f[0].split('.')[0])));
 
   let url = '', readOnly = '', note = '', view = 'steps', open = '', more = false, turn = 0;
   let doc = null, was = '';                 // the scenario, and the file as it was opened
   let base = {text: '', key: ''};           // text as written by hand, and the document it is
+  const other = new WeakMap();              // a room step -> its fields for the other way
   let sounds = {}, pending = null;          // name -> own; the field a new sound is for
 
   const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
@@ -149,7 +159,7 @@
       switch (b.type) {
       case 'message': if (!list(b.files).length) say('Plays: choose a sound'); break;
       case 'dial': case 'transfer': if (!/^sips?:[^\s@]+(@\S+)?$/i.test(b.uri || '')) say('The address: as sip:**73@192.168.2.1'); break;
-      case 'room': if (!b.room) say('Room: give it a name'); break;
+      case 'room': if (!b.by_pin && !b.room) say('Room: choose one'); break;
       case 'record': if (b.mailbox && !/^[\w-]{1,31}$/.test(b.mailbox)) say('Mailbox: letters without accents, digits, - and _'); break;
       case 'tone': if (b.s && b.next === undefined) say('Then: choose where to go'); break;
       case 'menu': {
@@ -207,6 +217,8 @@
       if (form === 'keys') return list(b.options).map(k => row(`<span class="key">${esc(k.keys)}</span>`, '', chip(k.next), 1)).join('');
       if (v === undefined || v === false || (Array.isArray(v) && !v.length)) return '';
       switch (form) {
+      case 'how': return row(name, 'the room whose PIN they type');
+      case 'room': return row(name, esc(roomName(v)));
       case 'files': return row(name, list(v).map(esc).join(', '));
       case 'week': return row(name, esc(weekWords(v)));
       case 'dates': return row(name, v.length + (v.length === 1 ? ' day' : ' days'));
@@ -240,6 +252,16 @@
     const v = get(b, path), wrap = (x, hint = '') => `<label>${name}${hint}${x}</label>`;
     const plain = 'autocomplete="off" autocapitalize="off" spellcheck="false"';
     switch (form) {
+    case 'how': return `<fieldset class="how" aria-label="Which room">${[
+      ['1', 'The room whose PIN the caller types', 'One number for all rooms. The caller is asked for the PIN.'],
+      ['', 'Always the same room, without a PIN', 'Every caller who gets to this step joins the room you choose here and is asked for nothing. Anyone who knows the number can get in.'],
+    ].map(([x, t, hint]) => `<label><input type="radio" name="how" data-how value="${x}"${!!x === !!v ? ' checked' : ''}><span>${t}<small>${hint}</small></span></label>`).join('')}</fieldset>`;
+    case 'room': {
+      const all = rooms();
+      if (v && !all.some(r => r[0] === v)) all.push([v, v]);
+      return wrap(`<select data-text="${path}">${v ? '' : '<option value="">choose a room</option>'}${all.map(([id, t]) => `<option value="${esc(id)}"${id === v ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>`)
+        + (all.length ? '' : '<p class="muted small">There is none yet: add one on the tab Rooms.</p>');
+    }
     case 'files': return soundRows(v, path, name);
     case 'to': return wrap(`<select data-to="${path}">${choices(v, o.none)}</select>`);
     case 'num': case 'sec': return wrap(`<input data-num="${path}" type="number" inputmode="numeric" min="${o.min || 0}" max="${o.max}" placeholder="${o.eg || ''}" value="${esc(v)}">`, form === 'sec' ? ', seconds' : '');
@@ -423,6 +445,13 @@
       };
       if (v === '+') { add(put); return; }
       if (v !== '?') put(v === '-' ? end() : v === '' ? undefined : v.slice(1));
+      draw();
+    }
+    else if ('how' in d) {                  // what the other way had comes back with it
+      const gone = b.by_pin ? PIN_ONLY : ONE_ONLY, kept = {}, had = other.get(b);
+      for (const k of gone) if (k in b) { kept[k] = b[k]; delete b[k]; }
+      other.set(b, kept);
+      Object.assign(b, had && Object.keys(had).length ? had : v ? byPIN() : {room: rooms()[0]?.[0] || ''});
       draw();
     }
     else if (d.file) { file(b, d.file, +d.i, v); draw(); }
