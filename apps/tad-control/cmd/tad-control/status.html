@@ -37,8 +37,9 @@
       }
     }
     * { box-sizing: border-box; }
-    body { margin: 0; background: var(--bg); color: var(--t); font: 14px/1.45 system-ui, sans-serif; }
-    main { max-width: 76rem; margin: 0 auto; padding: 1.25rem 1.5rem 3rem; }
+    /* as high as the window at least: the player is at its bottom */
+    body { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; margin: 0; background: var(--bg); color: var(--t); font: 14px/1.45 system-ui, sans-serif; }
+    main { flex: 1; width: 100%; min-width: 0; max-width: 76rem; margin: 0 auto; padding: 1.25rem 1.5rem 3rem; }
     a { color: var(--acc); text-decoration: none; }
     h1 { font-size: 1.25rem; margin: 0; }
     h2 { font-size: 1rem; margin: 2rem 0 .6rem; display: flex; align-items: baseline; gap: .6rem; }
@@ -229,15 +230,6 @@
     #scenario .drop.over { border-color: var(--acc); background: var(--accbg); }
     #scenarios td .warn { color: var(--warn); font-size: 13px; }
 
-    /* scenarios and sounds on a phone: one under the other, the buttons in view */
-    @media (max-width: 48rem) {
-      :is(#scenarios, #sounds) th { display: none; }
-      :is(#scenarios, #sounds) tr { display: block; padding: .5rem 0; border-bottom: 1px solid var(--line); }
-      :is(#scenarios, #sounds) tr:first-child { padding: 0; }
-      :is(#scenarios, #sounds) td { display: block; padding: .1rem 0; border: 0; }
-      :is(#scenarios, #sounds) td.acts { text-align: left; padding-top: .35rem; }
-    }
-
     /* voicemail: a light for what nobody has heard yet, as on the machine */
     tr.new td:nth-child(-n+2) { font-weight: 600; }
     .light { display: inline-block; width: .55rem; height: .55rem; border-radius: 50%; margin-right: .4rem; background: transparent; }
@@ -251,6 +243,59 @@
     }
     #player[hidden] { display: none; }
     #player audio { flex: 1 1 14rem; height: 2.2rem; min-width: 0; }
+
+    /* a phone: no table is wider than the screen, buttons are for a finger */
+    @media (max-width: 48rem) {
+      /* only the tabs stay in view */
+      .top { top: -3.6rem; }
+      h2 { flex-wrap: wrap; align-items: center; gap: .4rem; }
+      h2 .muted { order: 1; flex-basis: 100%; }
+      button, a.btn { display: inline-flex; align-items: center; justify-content: center; min-height: 2.5rem; padding: 0 .85rem; font-size: 14px; border-radius: 8px; }
+      :is(#editor, .small-form) button { min-height: 2.5rem; padding: 0 .85rem; font-size: 14px; }
+      button[hidden] { display: none; }
+
+      th { display: none; }
+      table, tbody { display: block; }
+      tr { display: block; position: relative; padding: .6rem 0; border-bottom: 1px solid var(--line); }
+      tr:first-child { padding: 0; border: 0; }
+      tr:last-child { border-bottom: 0; }
+      td { display: block; padding: .1rem 0; border: 0; }
+      td.acts { text-align: left; padding-top: .4rem; }
+
+      /* calls, messages and nodes: who, then the rest in a line or two */
+      .log tr { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 .8rem; }
+      .log td:empty { display: none; }
+      .log td.from { order: -2; flex: 1 1 100%; font-size: 16px; overflow-wrap: anywhere; }
+      .log td:not(.from, .acts) { color: var(--t2); font-size: 13px; }
+      .log td:not(.from) div { display: inline; font-size: 13px; }
+      .log .mono + div { margin-left: .35rem; }
+      .log .remote { display: none; }
+      #nodes td.acts { flex-basis: 100%; }
+      /* when, at the end of the first line */
+      #recent td.when { position: absolute; top: .75rem; right: 0; }
+      #recent td.from { padding-right: 7rem; }
+      /* the buttons beside it */
+      :is(#calls, #messages) .log td.acts { position: absolute; top: .6rem; right: 0; padding: 0; }
+      #calls .log tr { padding-right: 6.5rem; }
+      #messages .log tr:not(:first-child) { min-height: 6.6rem; padding-right: 6rem; padding-left: 1.1rem; align-content: flex-start; }
+      #messages .log td.acts { display: grid; gap: .4rem; width: 5rem; }
+      #messages .log :is(td.when, td.len) { order: -1; }
+      #messages .log td.same { display: none; }
+      #messages .log tr.new td:not(.from) { font-weight: 400; }
+      #messages .light { position: absolute; left: 0; top: 1.15rem; margin: 0; }
+      [data-play] { background: var(--accbg); color: var(--acc); border-color: transparent; font-weight: 600; }
+
+      .acc table { min-width: 0; }
+      .acc tr { padding: .5rem .75rem; }
+      .acc td { padding-left: 0; }
+      .acc td:nth-child(3):has(.muted) { display: none; }
+      .acchead .r { margin-left: 0; flex-basis: 100%; }
+      .room h3 { flex-wrap: wrap; gap: .4rem; }
+      #player { padding: .6rem 1rem; }
+      #player #pl-title { flex: 1; font-size: 14px; overflow-wrap: anywhere; }
+      #player audio { order: 1; flex-basis: 100%; height: 2.8rem; }
+      #msg { left: 1rem; }
+    }
 
     /* the answer to a button, bottom right */
     #msg {
@@ -1480,11 +1525,11 @@
 {{$outside := false}}{{range .Live}}{{if not .Room}}{{$outside = true}}{{end}}{{end}}
 {{if $outside}}
 <div class="wide">
-  <table>
+  <table class="log">
     <tr><th>From</th><th>Called</th><th>State</th><th>Where</th><th>Digits</th><th>Time</th>{{if $multi}}<th>Node</th>{{end}}<th></th></tr>
     {{range .Live}}{{if not .Room}}
     <tr>
-      <td>{{template "party" party .From}}<div class="muted mono small" title="{{.ID}}">{{if .Outgoing}}called by us{{else}}{{.Remote}}{{end}}</div></td>
+      <td class="from">{{template "party" party .From}}<div class="muted mono small{{if not .Outgoing}} remote{{end}}" title="{{.ID}}">{{if .Outgoing}}called by us{{else}}{{.Remote}}{{end}}</div></td>
       <td>{{if .Called}}<span class="mono">{{.Called}}</span>{{end}}<div class="muted small">{{.Account}}{{with .Line}} · {{.}}{{end}}</div></td>
       <td><span class="tag {{if or (eq .State "ringing") (eq .State "calling")}}warn{{else if eq .State "bridged"}}acc{{end}}">{{.State}}</span></td>
       <td>
@@ -1511,12 +1556,12 @@
 <h2>Recently ended</h2>
 {{if .Recent}}
 <div class="wide">
-  <table>
+  <table class="log">
     <tr><th>Ended</th><th>From</th><th>Called</th><th>Talk</th><th>Last room</th><th>Reason</th>{{if $multi}}<th>Node</th>{{end}}</tr>
     {{range .Recent}}
     <tr>
-      <td class="nowrap"><time data-ms="{{.Ended.UnixMilli}}">{{moment .Ended}}</time></td>
-      <td>{{template "party" party .From}}{{if .Outgoing}}<div class="muted small">called by us</div>{{end}}</td>
+      <td class="nowrap when"><time data-ms="{{.Ended.UnixMilli}}">{{moment .Ended}}</time></td>
+      <td class="from">{{template "party" party .From}}{{if .Outgoing}}<div class="muted small">called by us</div>{{end}}</td>
       <td>{{if .Called}}<span class="mono">{{.Called}}</span>{{end}}<div class="muted small">{{.Account}}{{with .Line}} · {{.}}{{end}}</div></td>
       <td>{{if .Talk}}{{dur .Talk}}{{else}}<span class="muted">not answered</span>{{end}}</td>
       <td>{{.LastRoom}}</td>
@@ -1538,17 +1583,17 @@
 {{with .MailProblem}}<ul class="problems"><li>Messages are not mailed <span class="muted">· {{.}} · will be tried again</span></li></ul>{{end}}
 {{if .Messages}}
 <div class="wide">
-  <table>
+  <table class="log">
     <tr><th>Left</th><th>From</th><th>Called</th><th>Length</th><th>Mailbox</th>{{if $multi}}<th>Node</th>{{end}}<th></th></tr>
     {{range .Messages}}
     {{$is := printf "node=%s&mailbox=%s&id=%s" (q .Node) (q .Mailbox) (q .ID)}}
     {{$from := caller .}}
     <tr{{if not .Heard}} class="new"{{end}}>
-      <td class="nowrap"><span class="light"{{if not .Heard}} title="new"{{end}}></span><time data-ms="{{.At}}">{{moment .Time}}</time>{{with leaves . $.MessagesDays}}<div class="muted small">{{.}}</div>{{end}}</td>
-      <td>{{template "party" $from}}</td>
+      <td class="nowrap when"><span class="light"{{if not .Heard}} title="new"{{end}}></span><time data-ms="{{.At}}">{{moment .Time}}</time>{{with leaves . $.MessagesDays}}<div class="muted small">{{.}}</div>{{end}}</td>
+      <td class="from">{{template "party" $from}}</td>
       <td>{{if .Called}}<span class="mono">{{.Called}}</span>{{end}}<div class="muted small">{{.Account}}{{with .Line}} · {{.}}{{end}}</div></td>
-      <td class="nowrap">{{dur .Duration}}</td>
-      <td>{{.Mailbox}}</td>
+      <td class="nowrap len">{{dur .Duration}}</td>
+      <td{{if or (eq .Mailbox .Account) (eq .Mailbox .Line)}} class="same"{{end}}>{{.Mailbox}}</td>
       {{if $multi}}<td class="mono">{{.Node}}</td>{{end}}
       <td class="acts">
         <button data-play="/api/message/audio?{{$is}}"{{if not .Heard}} data-heard="/api/message/heard?{{$is}}"{{end}}
@@ -1690,11 +1735,11 @@
 <h2>Nodes</h2>
 {{if .Nodes}}
 <div class="wide">
-  <table>
+  <table class="log">
     <tr><th>Node</th><th>State</th><th>Calls</th><th>CPU</th><th>Version</th><th>Connected</th><th></th></tr>
     {{range .Nodes}}
     <tr{{if .Offline}} class="off"{{end}}>
-      <td class="mono">{{.ID}}</td>
+      <td class="mono from">{{.ID}}</td>
       <td class="nowrap">
         {{if .Offline}}<span class="dot bad"></span>not connected
         {{else if .Drained}}<span class="dot warn"></span>drained
