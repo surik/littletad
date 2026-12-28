@@ -3,7 +3,7 @@
   SPDX-License-Identifier: GPL-3.0-or-later
   The status page (html/template). "page" is the whole document; "content"
   is what /?part=1 returns, and what the script swaps in every 2 seconds.
-  Data: status (main.go). Functions: since, dur, short, percent, moment,
+  The scenario editor is steps.js. Data: status (main.go). Functions: since, dur, short, percent, moment,
   q, reason, join, fill, json, mark (main.go). Layout: docs/mockups/status.html.
 */}}
 
@@ -230,6 +230,55 @@
     #scenario .drop.over { border-color: var(--acc); background: var(--accbg); }
     #scenarios td .warn { color: var(--warn); font-size: 13px; }
 
+    /* the scenario editor (steps.js): the steps of a call as cards, each with its
+       form in the same place; the bar on top stays in view */
+    dialog#steps { width: min(48rem, 96vw); height: 94vh; max-height: 94vh; padding: 0 1.2rem 1.2rem; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); color: var(--t); overflow-y: auto; }
+    dialog#steps:focus { outline: 0; }
+    dialog:is(#steps, #addstep)::backdrop { background: #0006; }
+    #steps [hidden] { display: none; }
+    #steps button { font-size: 13px; padding: .25rem .8rem; }
+    :is(#steps, #addstep) button.primary { background: var(--acc); color: #fff; border-color: var(--acc); }
+    #steps .head { position: sticky; top: 0; z-index: 1; padding: .8rem 0 .6rem; margin-bottom: .8rem; background: var(--bg); border-bottom: 1px solid var(--line); }
+    #steps .head .btns { margin-bottom: .4rem; }
+    #steps .btns { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+    #steps .btns .sp { flex: 1; }
+    #steps #st-name { flex: 1 1 12rem; min-width: 0; width: auto; margin: 0; font-size: 16px; font-weight: 600; }
+    #steps .err { color: var(--dan); white-space: pre-wrap; margin: .4rem 0 0; font-size: 13px; overflow-wrap: anywhere; }
+    #steps .problems { border-radius: 10px; background: var(--danbg); color: var(--dan); padding: .5rem .9rem .5rem 1.9rem; margin: 0 0 .7rem; }
+    #steps .problems button { display: inline; min-height: 0; border: 0; padding: 0; color: inherit; text-decoration: underline; font-size: inherit; white-space: normal; }
+    #steps .step { border: 1px solid var(--line); border-radius: 10px; margin: 0 0 .6rem; scroll-margin-top: 6.5rem; }
+    #steps .step.bad { border-color: var(--dan); }
+    #steps .step.flash { box-shadow: 0 0 0 3px var(--accbg); border-color: var(--acc); }
+    #steps .step header { display: flex; align-items: center; gap: .6rem; padding: .5rem .75rem; background: var(--card); border-radius: 10px 10px 0 0; }
+    #steps .step header b { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+    #steps .tag { white-space: nowrap; padding: 0 .5rem; border-radius: 999px; font-size: 12px; border: 1px solid var(--line); color: var(--t2); }
+    #steps .rows { padding: .3rem .75rem .5rem; }
+    #steps .row { display: flex; gap: .6rem; align-items: baseline; padding: .2rem 0; }
+    #steps .row .l { flex: 0 0 8.5rem; color: var(--t2); }
+    #steps .row .v { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+    #steps .key { display: inline-block; min-width: 1.6rem; text-align: center; border: 1px solid var(--line); border-radius: 5px; padding: 0 .35rem; font: 12.5px ui-monospace, Menlo, monospace; color: var(--t); }
+    #steps .to { border: 0; border-radius: 6px; padding: .1rem .55rem; background: var(--accbg); color: var(--acc); font-size: 13px; max-width: 60%; white-space: normal; text-align: right; }
+    #steps .to.end { background: var(--danbg); color: var(--dan); }
+    #steps .to.none { background: var(--dan); color: var(--bg); }
+    #steps h4 { font-size: .95rem; margin: 1.4rem 0 .5rem; }
+    #steps form { padding: .7rem .75rem; }
+    #steps :is(form label, .f) { display: block; margin: 0 0 .7rem; font-size: 13px; color: var(--t2); }
+    #steps :is(input, select, textarea) { display: block; width: 100%; margin-top: .2rem; padding: .35rem .55rem; height: 2.4rem; font: inherit; font-size: 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--t); }
+    #steps textarea { height: auto; resize: vertical; }
+    #steps #st-text { height: 70vh; font: 12.5px/1.45 ui-monospace, Menlo, monospace; tab-size: 2; }
+    #steps input[type=checkbox] { display: inline-block; width: 1.1rem; height: 1.1rem; margin: 0 .5rem 0 0; vertical-align: -.2rem; }
+    #steps .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 .9rem; align-items: end; }
+    #steps .line { display: flex; gap: .5rem; align-items: center; margin-top: .3rem; }
+    #steps .line > * { margin-top: 0; }
+    #steps .line :is(select, input) { flex: 1; min-width: 0; }
+    #steps .line input.k { flex: 0 0 4rem; text-align: center; }
+    #steps .line .day { flex: 0 0 2.6rem; color: var(--t); }
+    #steps .line button { min-height: 2.4rem; }
+    #steps form p.muted { margin: -.4rem 0 .7rem; }
+    #steps summary { cursor: pointer; color: var(--t2); font-size: 13px; margin-bottom: .7rem; }
+    #addstep .kinds button { display: block; width: 100%; text-align: left; white-space: normal; margin: 0 0 .4rem; padding: .45rem .7rem; border-radius: 8px; font-size: 14px; }
+    #addstep small { display: block; color: var(--t2); font-size: 12.5px; }
+
     /* voicemail: a light for what nobody has heard yet, as on the machine */
     tr.new td:nth-child(-n+2) { font-weight: 600; }
     .light { display: inline-block; width: .55rem; height: .55rem; border-radius: 50%; margin-right: .4rem; background: transparent; }
@@ -295,6 +344,14 @@
       #player #pl-title { flex: 1; font-size: 14px; overflow-wrap: anywhere; }
       #player audio { order: 1; flex-basis: 100%; height: 2.8rem; }
       #msg { left: 1rem; }
+
+      dialog#steps { width: 100vw; max-width: none; height: 100dvh; max-height: none; margin: 0; padding: 0 1rem 1rem; border: 0; border-radius: 0; }
+      #steps button { min-height: 2.5rem; padding: 0 .85rem; font-size: 14px; }
+      #steps button.to { min-height: 2rem; padding: .1rem .55rem; }
+      #steps #st-name { flex-basis: 100%; }
+      #steps .step { scroll-margin-top: 9.5rem; }
+      #steps .row .l { flex-basis: 7.2rem; }
+      #addstep .kinds button { display: block; min-height: 0; padding: .45rem .7rem; }
     }
 
     /* the answer to a button, bottom right */
@@ -333,6 +390,27 @@
       <button type="button" id="ed-close">Close</button>
       <button type="button" id="ed-save" class="primary">Save</button>
     </div>
+  </dialog>
+
+  <dialog id="steps" tabindex="-1" aria-label="Scenario" data-prompts="{{join prompts ","}}">
+    <div class="head">
+      <div class="btns">
+        <input id="st-name" maxlength="60" autocomplete="off" aria-label="Name of the scenario" placeholder="Name">
+        <span class="sp"></span>
+        <button type="button" id="st-view">JSON</button>
+        <button type="button" id="st-close">Close</button>
+        <button type="button" id="st-save" class="primary">Save</button>
+      </div>
+      <div id="st-note" class="muted small"></div>
+      <p id="st-err" class="err" role="alert" hidden></p>
+    </div>
+    <div id="st-body"></div>
+    <textarea id="st-text" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="The scenario as JSON" hidden></textarea>
+  </dialog>
+  <dialog id="addstep" class="small-form">
+    <h3>New step</h3>
+    <div id="st-kinds" class="kinds"></div>
+    <div class="btns"><button type="button" id="st-addclose">Close</button></div>
   </dialog>
 
   <dialog id="invite" class="small-form">
@@ -940,6 +1018,7 @@
       soRec.hidden = !can;
       soNote.textContent = can ? '' : 'Recording works over HTTPS or on localhost only.';
       busy++;
+      so.returnValue = '';          // the name, once it is saved
       so.showModal();
     });
     so.addEventListener('close', function () {
@@ -982,7 +1061,7 @@
           .then(function (r) {
             return r.text().then(function (t) {
               if (!r.ok) { soError(t.trim() || r.statusText); return; }
-              so.close();
+              so.close(name);
               show(t.trim());
             });
           })
@@ -1391,6 +1470,8 @@
         .catch(function () { show('request failed', true); })
         .then(function () { busy--; refresh(); });
     });
+
+    {{steps}}
   })();
   </script>
 </body>
@@ -1415,8 +1496,7 @@
 {{if eq .Driver "control_plane"}}
 <span class="muted">control plane decides</span>
 {{else}}
-{{if .File}}<a class="edit" href="#" data-edit="/api/scenario?file={{q .File}}"
-   data-title="Scenario {{.Scenario}}" data-note="{{.File}}.">{{.Scenario}}</a>
+{{if .File}}<a class="edit" href="#" data-steps="/api/scenario?file={{q .File}}">{{.Scenario}}</a>
 {{- else}}<span class="muted">inline scenario</span>{{end}}
 {{template "flow" .Steps}}
 {{end}}
@@ -1685,7 +1765,7 @@
         {{if and .Silent $.SoundFiles}}<div class="warn">not among your sounds: {{join .Silent ", "}}</div>{{end}}</td>
       <td>{{if .Accounts}}{{join .Accounts ", "}}{{else}}<span class="muted">no account yet</span>{{end}}</td>
       <td class="acts">
-        <button data-edit="/api/scenario?file={{q .File}}" data-title="Scenario {{.Name}}" data-note="{{.File}}.">{{if $.ScenariosReadOnly}}View…{{else}}Edit…{{end}}</button>
+        <button data-steps="/api/scenario?file={{q .File}}" data-note="{{if .Accounts}}Answers at {{join .Accounts ", "}}.{{else}}No account answers with it yet.{{end}}">{{if $.ScenariosReadOnly}}View…{{else}}Edit…{{end}}</button>
         <a class="btn" href="/api/scenario?file={{.File}}" download="{{.Base}}">Download</a>
         {{if not (or .Accounts $.ScenariosReadOnly)}}<button class="danger" data-api="/api/scenario/delete?file={{q .File}}"
                 data-confirm="Delete the scenario {{.Name}}?">Delete</button>{{end}}

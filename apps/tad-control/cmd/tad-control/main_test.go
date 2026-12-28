@@ -703,6 +703,7 @@ func TestScenariosTab(t *testing.T) {
 	}
 	page := draw()
 	for _, want := range []string{"New scenario…", "<span>Hello</span>", "not among your sounds: hello.wav", "&lt;b&gt;Spare", "no account yet",
+		`data-steps="/api/scenario?file=%2Fdata%2Fa.json" data-note="Answers at home."`,
 		`href="/api/scenario?file=%2fdata%2fa.json" download="a.json"`} {
 		if !strings.Contains(page, want) {
 			t.Errorf("no %q", want)
@@ -713,6 +714,15 @@ func TestScenariosTab(t *testing.T) {
 	}
 	if n := strings.Count(page, "/api/scenario/delete"); n != 1 {
 		t.Errorf("%d can be deleted, want the unused one", n)
+	}
+	var whole strings.Builder
+	if err := statusPage.ExecuteTemplate(&whole, "page", s); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{stepsJS, `data-prompts="after_hours.wav,`} {
+		if !strings.Contains(whole.String(), want) {
+			t.Errorf("the page has no %.40q", want)
+		}
 	}
 	s.ScenariosReadOnly = errScenarioNoPassword.Error()
 	if page = draw(); strings.Contains(page, "/api/scenario/delete") || strings.Contains(page, "New scenario…") || !strings.Contains(page, "View…") {

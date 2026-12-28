@@ -109,8 +109,9 @@ If it does not work:
   2.2.5 works.
 - `docker compose logs -f` shows what happens during a call.
 
-Then make it yours. Click the scenario's name on the page: `ring_s` in the
-`answer` block is how long your phones ring first (at most 60 s). In the
+Then make it yours. Click the scenario's name on the page: it opens as the
+steps of a call, and "Edit" on the first one says how long your phones ring
+before it answers (at most 60 s). In the
 account's "Edit…" you choose another scenario, once you have added one (below;
 [docs/scenario.md](docs/scenario.md) is the format). For your own greeting go to "Sounds" on
 the page: `greeting.wav`, "Use your own…", then record it or choose a file. The
@@ -123,8 +124,8 @@ upload a file.
 - **More SIP accounts**: "Add account…" on the page, with what a Speedport, easybell or
   another provider gives you.
 - **Another scenario**: "New scenario…" under Scenarios adds a ready-made one (a
-  conference with your PIN, opening hours, a menu) or your own file; then choose
-  it in an account.
+  conference with your PIN, opening hours, a menu) or your own file; "Edit…"
+  changes its steps. Then choose it in an account.
 - **Messages by mail**, with the recording: "Mail settings…" under
   Messages on the page. Gmail, GMX and iCloud need only your login there.
 - **Calls out** ("Call in…" on a room) are off until `dial_allow` (Nodes, "Config")

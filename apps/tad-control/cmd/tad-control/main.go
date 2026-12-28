@@ -1196,10 +1196,15 @@ func percent(v *float64) string {
 //go:embed status.html
 var statusHTML string
 
+// stepsJS is the scenario editor, a part of the page's script.
+//
+//go:embed steps.js
+var stepsJS string
+
 // pageBuild tells this page from that of another build: one that is open while
 // the control plane is replaced loads itself again.
 func pageBuild() string {
-	return fmt.Sprintf("%08x", crc32.ChecksumIEEE([]byte(statusHTML)))
+	return fmt.Sprintf("%08x", crc32.ChecksumIEEE([]byte(statusHTML+stepsJS)))
 }
 
 // The project's mark: docs/brand/mark.svg, and the same as a PNG on cream.
@@ -1234,6 +1239,8 @@ var statusPage = template.Must(template.New("status").Funcs(template.FuncMap{
 	"reason":  reason,
 	"why":     why,
 	"join":    strings.Join,
+	"steps":   func() template.JS { return template.JS(stepsJS) },
+	"prompts": func() []string { return sounds.Prompts },
 	"mark":    func() template.HTML { return template.HTML(markSVG[strings.Index(markSVG, "<svg"):]) },
 	"fill":    fill,
 	"json": func(v any) (string, error) {

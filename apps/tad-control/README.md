@@ -145,8 +145,15 @@ writable. A call that ends while the control plane is away is added when the
 node connects again; only one that ends just as the network dies, before the
 node notices (up to half a minute), is lost.
 
-A scenario's name on the page opens the scenario file as JSON, and a
-node's Config button its part of the accounts file. Save checks the JSON
+A scenario's name on the page, or "Edit…" beside it, opens the scenario as
+the steps of a call, in the order a caller meets them. Each step has a form:
+what it plays (a sound can be recorded or spoken there), where each key leads,
+opening hours, PINs, whom to call. Steps can be added, deleted and joined
+anew; what a node would refuse is said before it can be saved. "JSON" shows
+the same scenario as its file; fields the forms do not have are kept, and are
+changed there. The editor is `cmd/tad-control/steps.js`, without any library.
+
+A node's Config button opens its part of the accounts file. Save checks the JSON
 (a scenario: a start block, blocks with a type, every `next` naming a
 block; a node: as the accounts file is checked on start), writes the file
 (a new file renamed over the old one) and sends `node.configure` again.
