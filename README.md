@@ -20,6 +20,10 @@ over public networks without traditional telephone infrastructure.
 > their scenarios, follows the calls, and can drive calls step by step.
 > Messages callers leave are played, downloaded and deleted on the status page,
 > and can be mailed.
+>
+> This page describes the main branch. The step-by-step scenario editor, the
+> page on a phone and speech in the one-file setup are not in 0.4.0; they come
+> with 0.5.0.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/status-dark.webp">
