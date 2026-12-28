@@ -105,7 +105,8 @@ If it does not work:
   call within 5 seconds is faster.
 - **It answers, but there is silence.** Usually the same address, or the ports
   4000–4049. On a Mac with OrbStack it can be OrbStack: 2.3.2 sends the sound from
-  another port than the announced one, and a Speedport then plays nothing.
+  another port than the announced one, and a Speedport then plays nothing
+  ([orbstack/orbstack#2879](https://github.com/orbstack/orbstack/issues/2879)).
   2.2.5 works.
 - `docker compose logs -f` shows what happens during a call.
 
