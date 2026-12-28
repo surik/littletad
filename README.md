@@ -229,6 +229,15 @@ LittleTAD is free software under the
 does not by itself oblige you to publish anything; handing out the code or
 a built image does, under the terms of the GPL.
 
+What is there to be copied is under [MIT-0](LICENSES/MIT-0.txt) instead: use
+and change it as you like, without naming anyone. That is
+
+- the Compose files in `deploy/`, with `caddy.sh`;
+- the example configurations and scenarios: the JSON files in `demo/`,
+  `deploy/all-in-one/`, `apps/tad-node/examples/` and
+  `apps/tad-control/internal/config/ready/`;
+- the examples in the documentation.
+
 The logo and other brand files in [docs/brand](docs/brand/BRAND.md) are not
 under the GPL: they are
 [CC BY-NC-ND 4.0](docs/brand/LICENSE), and the project name is for

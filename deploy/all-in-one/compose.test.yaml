@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2026 Yury Gargay
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT-0
 # For tests/all-in-one/run.sh: nothing published on the host, so it does not
 # clash with a running stack, and a second node, with accounts of its own.
 services:

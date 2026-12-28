@@ -12,7 +12,8 @@ who called whom.
 
 ## Sign your commits
 
-Contributions are under the license of the project, GPL-3.0-or-later. You keep
+Contributions are under the license of the project, GPL-3.0-or-later (examples:
+MIT-0, see [README.md](README.md#license)). You keep
 the copyright to your work; there is no agreement to sign. Instead, every
 commit carries a line that says you have the right to submit it, as the
 [Developer Certificate of Origin](https://developercertificate.org/) puts it:
