@@ -23,7 +23,7 @@ over public networks without traditional telephone infrastructure.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/status-dark.webp">
-  <img src="docs/images/status-light.webp" alt="The status page, with tabs for calls, messages, accounts, sounds and nodes: a conference room with three callers, a call leaving a message, one in the menu, and the calls that ended recently">
+  <img src="docs/images/status-light.webp" alt="The status page, with tabs for calls, messages, accounts, scenarios, sounds and nodes: a conference room with three callers, a call leaving a message, one in the menu, and the calls that ended recently">
 </picture>
 
 *The status page, with made-up numbers.*
