@@ -21,7 +21,7 @@
 #                                 takes 250 MB of memory while it speaks
 #   SPEECH_LANG=de,en             its voices, 60 MB each: en, de, ru
 #                                 (else that of PROMPT_LANG)
-#   TAD_VERSION=0.4               stay with one version; else the newest
+#   TAD_VERSION=0.5               stay with one version; else the newest
 name: littletad
 
 services:

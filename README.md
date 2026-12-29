@@ -12,7 +12,7 @@ over public networks without traditional telephone infrastructure.
 
 *A little phone system you can run yourself.*
 
-> Status: early. The latest release is 0.4.0, and the formats of the
+> Status: early. The latest release is 0.5.0, and the formats of the
 > configuration and of scenarios may still change. `tad-node` runs calls by
 > scenarios ([apps/tad-node](apps/tad-node/README.md)); `tad-control` (a prototype,
 > [apps/tad-control](apps/tad-control/README.md)) talks to nodes over WebSocket
@@ -20,14 +20,10 @@ over public networks without traditional telephone infrastructure.
 > their scenarios, follows the calls, and can drive calls step by step.
 > Messages callers leave are played, downloaded and deleted on the status page,
 > and can be mailed.
->
-> This page describes the main branch. The step-by-step scenario editor,
-> conference rooms with PINs, the page on a phone and speech in the one-file
-> setup are not in 0.4.0; they come with 0.5.0.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/status-dark.webp">
-  <img src="docs/images/status-light.webp" alt="The status page, with tabs for calls, messages, accounts, scenarios, sounds and nodes: a conference room with three callers, a call leaving a message, one in the menu, and the calls that ended recently">
+  <img src="docs/images/status-light.webp" alt="The status page, with tabs for calls, rooms, messages, accounts, scenarios, sounds and nodes: a conference room with three callers, a call leaving a message, one in the menu, and the calls that ended recently">
 </picture>
 
 *The status page, with made-up numbers.*
@@ -135,7 +131,8 @@ upload a file.
   Messages on the page. Gmail, GMX and iCloud need only your login there.
 - **Conference rooms**: "New room…" under Rooms gives a room a name and a PIN;
   one number does for all of them, if its scenario has a "Conference room" step.
-  "Copy invitation…" has what the others need.
+  "Copy invitation…" has what the others need. Behind a router, enter your real
+  number in the account first ("Number people call").
 - **Calls out** ("Call a number…" on a room) are off until `dial_allow` (Nodes, "Config")
   allows numbers; every call costs what your provider
   charges ([apps/tad-control](apps/tad-control/README.md)).
