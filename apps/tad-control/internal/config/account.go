@@ -40,7 +40,10 @@ type Form struct {
 	TCP      bool   `json:"tcp"`
 	// Number is called by those who reach the account. The account answers
 	// it and its user: some providers send one, some the other.
-	Number   string `json:"number"`
+	Number string `json:"number"`
+	// Public is what people call if the user is an internal number: the
+	// router forwards from it. Only shown, and put into invitations.
+	Public   string `json:"public"`
 	Scenario string `json:"scenario"` // file name; "": as it is (inline, or none)
 	// Advanced: lines the form cannot show; Number and Scenario are not used.
 	Advanced bool `json:"advanced"`
@@ -59,7 +62,7 @@ var (
 // formOf shows a (as the file has it, scenarios by name) in the form.
 func formOf(a proto.Account) Form {
 	f := Form{Account: a.Account, User: a.User, Login: a.AuthUser, Server: serverOf(a.Registrar),
-		Domain: a.Domain, TCP: a.Transport == "tcp"}
+		Domain: a.Domain, TCP: a.Transport == "tcp", Public: a.PublicNumber}
 	if f.Login == f.User {
 		f.Login = ""
 	}
@@ -110,7 +113,7 @@ func (f Form) apply(a *proto.Account) error {
 		was = formOf(*a)
 		f.Preset, f.Account, f.Advanced = was.Preset, was.Account, was.Advanced
 	}
-	for _, s := range []*string{&f.Account, &f.User, &f.Login, &f.Server, &f.Domain, &f.Number} {
+	for _, s := range []*string{&f.Account, &f.User, &f.Login, &f.Server, &f.Domain, &f.Number, &f.Public} {
 		*s = strings.TrimSpace(*s)
 	}
 	f.Server = strings.TrimPrefix(f.Server, "sip:")
@@ -168,6 +171,21 @@ func (f Form) apply(a *proto.Account) error {
 	}
 	if f.TCP != was.TCP || isNew {
 		a.Transport = map[bool]string{false: "udp", true: "tcp"}[f.TCP]
+	}
+	if f.Preset == Speedport { // the others have Number
+		a.PublicNumber = f.Public
+		if cc := a.CountryCode; f.Public != "" {
+			if cc == "" {
+				cc = "49" // it is Telekom's
+			}
+			n := canon(cc, f.Public)
+			if !reE164.MatchString(n) {
+				return errors.New("public number: with the area code, as +49 30 1234567")
+			}
+			if canon(a.CountryCode, f.Public) != n {
+				a.PublicNumber = n
+			}
+		}
 	}
 	if f.Advanced {
 		return nil

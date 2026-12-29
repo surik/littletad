@@ -135,6 +135,11 @@ func TestInvitation(t *testing.T) {
 	if !slices.Equal(got, want) {
 		t.Errorf("got %q\nwant %q", got, want)
 	}
+	// behind a router: what people call, not what the account answers
+	f.Nodes["b"].Accounts[1].PublicNumber = "030 12345680"
+	if w := f.Ways("family"); len(w) != 3 || w[2].Number != "+493012345680" {
+		t.Errorf("a public number: %+v", w)
+	}
 	if w := f.Ways("other"); len(w) != 2 {
 		t.Errorf("another room: %+v", w)
 	}

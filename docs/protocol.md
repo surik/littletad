@@ -259,6 +259,8 @@ the same configuration twice changes nothing.
 - `accounts[].country_code`: digits without `+` (`"49"`), optional. It lets
   numbers be written in national form (`030 1234567`) and recognises E.164
   sent without the `+`; without it numbers are compared as written (SPEC 3.1).
+- `accounts[].public_number`: what people call to reach an account behind a
+  router; for the control plane's page, ignored by the node.
 - `accounts[].lines`: which numbers the account answers, each line with its
   own `scenario` and `driver` (as for the account, below); without `lines`
   the account is one line for its `user`, with `scenario` and `driver`

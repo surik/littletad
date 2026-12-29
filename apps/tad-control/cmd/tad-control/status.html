@@ -646,6 +646,7 @@
       <label data-f="domain"><span>Domain, if it differs</span><input id="ac-domain" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
       <label data-f="tcp"><span>Transport</span><select id="ac-tcp"><option value="">UDP</option><option value="1">TCP</option></select></label>
       <label data-f="number"><span>Your number (optional)</span><input id="ac-number" type="tel" autocomplete="off" placeholder="+49 30 1234567"></label>
+      <label data-f="public"><span>Number people call (optional)</span><input id="ac-public" type="tel" autocomplete="off" placeholder="+49 30 1234567"></label>
       <p data-f="hint" id="ac-hint" class="muted hint"></p>
     </div>
   </dialog>
@@ -1316,9 +1317,11 @@
     var acNode = '', acName = '', acAsked = '', acTurn = 0, acWas = {};
     var PRESETS = {
       speedport: {
-        fields: ['user', 'server', 'login', 'password'], user: 'Internal number', login: 'User name', server: 'Router address',
+        fields: ['user', 'public', 'login', 'password', 'server', 'hint'], user: 'Internal number', login: 'User name', server: 'Router address',
         eg: {user: '**71', login: 'nutzer-1', server: '192.168.2.1'},
-        intro: 'In the router: Telefonie, IP-Telefone, add one. It shows these values.'
+        intro: 'In the router: Telefonie, IP-Telefone, add one. It shows these values.',
+        hint: 'The router decides which of your numbers ring here and does not tell which one was called. ' +
+          'The number people call is for this page and for invitations to rooms.'
       },
       easybell: {
         fields: ['user', 'password', 'server', 'number', 'hint'], user: 'SIP user name', server: 'Server (registrar)',
@@ -1375,7 +1378,7 @@
       ac$('title').textContent = acName || 'New SIP account';
       acWas = {};
       acForm.reset();
-      ['user', 'login', 'password', 'server', 'domain', 'number'].forEach(function (f) { ac$(f).value = ''; });
+      ['user', 'login', 'password', 'server', 'domain', 'number', 'public'].forEach(function (f) { ac$(f).value = ''; });
       ac$('tcp').value = '';
       acError('');
       acSave.disabled = true;
@@ -1406,7 +1409,7 @@
           if (acName) {
             acWas = a;
             acPreset(a.preset);
-            ['user', 'login', 'server', 'domain', 'number', 'account'].forEach(function (f) { ac$(f).value = a[f]; });
+            ['user', 'login', 'server', 'domain', 'number', 'public', 'account'].forEach(function (f) { ac$(f).value = a[f]; });
             ac$('tcp').value = a.tcp ? '1' : '';
             ac$('scenario').value = a.scenario;
             acBox('scenario').hidden = a.advanced;
@@ -1428,7 +1431,7 @@
       e.preventDefault();
       // fields of another provider, filled in before it was changed, stay out
       var here = PRESETS[acForm.elements.preset.value].fields, body = {preset: acForm.elements.preset.value};
-      ['user', 'login', 'password', 'server', 'domain', 'number'].forEach(function (f) {
+      ['user', 'login', 'password', 'server', 'domain', 'number', 'public'].forEach(function (f) {
         body[f] = here.indexOf(f) >= 0 ? ac$(f).value : acWas[f] || '';
       });
       body.tcp = here.indexOf('tcp') >= 0 && !!ac$('tcp').value;
@@ -1991,10 +1994,10 @@
   {{if eq .State "failed"}}{{with why .Code}}<p class="why">{{.}}</p>{{end}}{{end}}
   <div class="wide"><table>
     <tr><th>Answers</th><th>Scenario</th><th>Now</th></tr>
-    {{$down := ne .State "registered"}}
+    {{$down := ne .State "registered"}}{{$public := .Public}}
     {{range .Lines}}
     <tr{{if $down}} class="off"{{end}}>
-      <td>{{template "answers" .}}</td>
+      <td>{{template "answers" .}}{{with $public}}<div class="small">people call <span class="mono">{{.}}</span></div>{{end}}</td>
       <td>{{template "scenario" .}}</td>
       <td>{{if .Calls}}<span class="tag acc">{{.Calls}} call{{if gt .Calls 1}}s{{end}}</span>{{else}}<span class="muted">—</span>{{end}}</td>
     </tr>

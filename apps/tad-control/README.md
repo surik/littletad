@@ -73,7 +73,12 @@ for one room, put both accounts on one node.
 a line that a phone dials with one tap. With mail set up (below) it can be sent
 from there, too. A number is offered if it is written with its country code,
 or can be made so (`country_code` of the account); otherwise as it is, if
-a phone can dial it.
+a phone can dial it. Behind a router, calls come in at an internal number, as
+`**71` at a Speedport, which does not say which of your numbers was called.
+Give the account the one people call: "Number people call" in the form of a
+Speedport account, or `"public_number": "+49 30 1234567"` in the accounts file
+(for an account without several `lines`). It is shown on the page and put into
+invitations; what the account answers does not change.
 
 PINs are on the page and in the accounts file, readable for whoever sees either;
 `/api/status` and the log do not have them.

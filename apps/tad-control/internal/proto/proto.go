@@ -277,6 +277,10 @@ type Account struct {
 	// Lines: which numbers the account answers, each with a scenario of
 	// its own. Without lines the account is one line, for its user.
 	Lines []Line `json:"lines,omitempty"`
+	// PublicNumber is what people call to reach the account, if calls come
+	// to an internal number ("**71" behind a router). For the page and
+	// invitations; the node ignores it.
+	PublicNumber string `json:"public_number,omitempty"`
 }
 
 // Line is a part of an account that answers some of its numbers.

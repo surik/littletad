@@ -23,6 +23,7 @@ type AccountView struct {
 	Code      int
 	ExpiresS  int
 	Since     time.Time
+	Public    string // what people call, if that is not what it answers
 	Lines     []LineView
 }
 
@@ -73,7 +74,7 @@ func connected(nodes []Status, id string) bool {
 func accountViews(node string, configured []proto.Account, reported []AccountStatus, calls []CallStatus) []AccountView {
 	var out []AccountView
 	for _, a := range configured {
-		v := AccountView{ID: a.Account, Node: node, Registrar: host(a.Registrar), Local: a.Registrar == ""}
+		v := AccountView{ID: a.Account, Node: node, Registrar: host(a.Registrar), Local: a.Registrar == "", Public: a.PublicNumber}
 		for _, r := range reported {
 			if r.ID == a.Account {
 				v.State, v.Code, v.ExpiresS, v.Since = r.State, r.Code, r.ExpiresS, r.Since

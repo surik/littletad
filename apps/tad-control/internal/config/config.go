@@ -131,6 +131,12 @@ func prepare(path, where string, accounts []proto.Account) error {
 			return fmt.Errorf("%s: %s[%d]: duplicate account %q", path, where, i, a.Account)
 		}
 		seen[a.Account] = true
+		if a.PublicNumber != "" && !reE164.MatchString(canon(a.CountryCode, a.PublicNumber)) {
+			return fmt.Errorf("%s: %s[%d].public_number: with the country code, as +49 30 1234567", path, where, i)
+		}
+		if a.PublicNumber != "" && len(a.Lines) > 1 {
+			return fmt.Errorf("%s: %s[%d].public_number: not with several lines", path, where, i)
+		}
 		if err := load(path, fmt.Sprintf("%s[%d].scenario", where, i), &a.Scenario, &a.ScenarioName, &a.ScenarioFile); err != nil {
 			return err
 		}

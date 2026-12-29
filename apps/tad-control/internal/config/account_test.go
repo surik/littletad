@@ -42,6 +42,8 @@ func TestAccountForm(t *testing.T) {
 	}{
 		{Form{Preset: Speedport, Account: "sp", User: "**71", Login: "nutzer-1", Password: "p1", Server: "192.168.2.1", Scenario: "menu.json"},
 			`{"account":"sp","user":"**71","domain":"speedport.ip","registrar":"sip:192.168.2.1","auth_user":"nutzer-1@speedport.ip","password":"p1","transport":"udp","expires_s":600,"scenario":"menu.json"}`},
+		{Form{Preset: Speedport, Account: "public", User: "**72", Login: "nutzer-2", Password: "p1", Server: "192.168.2.1", Scenario: "menu.json", Public: "+49 30 23125101"},
+			`{"account":"public","user":"**72","domain":"speedport.ip","registrar":"sip:192.168.2.1","auth_user":"nutzer-2@speedport.ip","password":"p1","transport":"udp","expires_s":600,"scenario":"menu.json","public_number":"+49 30 23125101"}`},
 		{Form{Preset: Easybell, Account: "eb", User: "K0000000T1", Password: "p2", Server: "sip.easybell.de", Number: "+49 30 23125100", Scenario: "menu.json"},
 			`{"account":"eb","user":"K0000000T1","domain":"sip.easybell.de","registrar":"sip:sip.easybell.de","auth_user":"K0000000T1","password":"p2","transport":"udp","expires_s":600,"country_code":"49","lines":[{"line":"main","numbers":["+49 30 23125100","K0000000T1"],"scenario":"menu.json"}]}`},
 		{Form{Preset: Easybell, Account: "user-mode", User: "K0000001T1", Password: "p", Server: "voip.easybell.de", Scenario: "menu.json"},
@@ -206,5 +208,36 @@ func TestAccountEdit(t *testing.T) {
 	}
 	if f, _ := Load(p); len(f.Nodes["n"].DialAllow) != 1 {
 		t.Error("dial_allow lost")
+	}
+}
+
+// The number people call is Telekom's, so it may be written without the
+// country code; it is taken away again, and stays with other presets.
+func TestPublicNumber(t *testing.T) {
+	s, dir := store(t)
+	f := Form{Preset: Speedport, Account: "sp", User: "**71", Login: "x", Password: "p", Server: "192.168.2.1", Scenario: "menu.json", Public: "030 23125101"}
+	if _, err := s.SetAccount("n", "", f); err != nil {
+		t.Fatal(err)
+	}
+	if a := inFile(t, dir, "n", "sp"); a.PublicNumber != "+493023125101" || a.CountryCode != "" || a.Lines != nil {
+		t.Errorf("in the file: %+v", a)
+	}
+	f.Password, f.Public = "", "**71"
+	if _, err := s.SetAccount("n", "sp", f); err == nil || !strings.Contains(err.Error(), "public number") {
+		t.Errorf("an internal one: %v", err)
+	}
+	f.Public = ""
+	if _, err := s.SetAccount("n", "sp", f); err != nil || inFile(t, dir, "n", "sp").PublicNumber != "" {
+		t.Errorf("taken away: %v", err)
+	}
+	for acc, want := range map[string]string{
+		`"public_number":"**71"`: "country code",
+		`"public_number":"+493023125101","lines":[{"numbers":["1"]},{"numbers":["2"]}]`: "several lines",
+		`"public_number":"+493023125101"`:                                               "",
+	} {
+		_, err := parse(s.path, []byte(`{"nodes":{"n":{"accounts":[{"account":"a","user":"u","domain":"d",`+acc+`}]}}}`))
+		if (want == "") != (err == nil) || err != nil && !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v, want %q", acc, err, want)
+		}
 	}
 }

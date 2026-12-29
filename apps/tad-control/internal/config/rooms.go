@@ -264,7 +264,9 @@ func (f *File) Ways(room string) []Way {
 						others = append(others, c)
 					}
 				}
-				if len(numbers) == 0 { // an internal one: better than none
+				if a.PublicNumber != "" {
+					numbers = []string{canon(a.CountryCode, a.PublicNumber)}
+				} else if len(numbers) == 0 { // an internal one: better than none
 					numbers = others
 				}
 				for _, n := range numbers {
