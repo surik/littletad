@@ -144,6 +144,8 @@ pj_bool_t voicemail_stop(tad_session_t *s)
         pjsua_recorder_destroy(m->recorder);
         m->recorder = PJSUA_INVALID_ID;
         remove(m->path.ptr);
+        m->dropped = m->loud * VOICEMAIL_LISTEN_MS < CLICK_MS ? "silence"
+                                                              : "short";
         PJ_LOG(3, (THIS_FILE, "%s: no message for %s: %u ms of sound in %u ms, "
                    "loudest %u (speech from %u)", s->uuid, m->mailbox,
                    m->loud * VOICEMAIL_LISTEN_MS, ticks_ms() - m->started,
@@ -151,6 +153,7 @@ pj_bool_t voicemail_stop(tad_session_t *s)
         return PJ_FALSE;
     }
     PJ_LOG(3, (THIS_FILE, "%s: message for %s: %s", s->uuid, m->mailbox, m->id));
+    m->kept = PJ_TRUE;
     tad_recorder_close(&m->recorder, &m->path, m->id, s->uuid, NULL, note_of(s));
     return PJ_TRUE;
 }

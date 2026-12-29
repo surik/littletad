@@ -42,6 +42,8 @@ type loggedCall struct {
 	Reason   string `json:"reason"`
 	Code     int    `json:"code,omitempty"`
 	Room     string `json:"room,omitempty"`
+
+	NoMessage string `json:"no_message,omitempty"`
 }
 
 // OpenCallLog opens the file, made if it is not there, and takes the old
@@ -127,6 +129,7 @@ func (l *CallLog) add(e EndedCall) error {
 		From: e.From, Called: e.Called, Outgoing: e.Outgoing,
 		Started: e.Started.UnixMilli(), Ended: e.Ended.UnixMilli(),
 		TalkMS: e.Talk.Milliseconds(), Reason: e.Reason, Code: e.Code, Room: e.LastRoom,
+		NoMessage: e.NoMessage,
 	})
 	if err != nil {
 		return err
@@ -164,6 +167,7 @@ func (l *CallLog) last(n int) ([]EndedCall, error) {
 			Started: time.UnixMilli(c.Started), Ended: time.UnixMilli(c.Ended),
 			Talk:   time.Duration(c.TalkMS) * time.Millisecond,
 			Reason: c.Reason, Code: c.Code, LastRoom: c.Room,
+			NoMessage: c.NoMessage,
 		})
 		if len(calls) > n {
 			calls = calls[1:]

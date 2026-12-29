@@ -114,6 +114,12 @@ def test_invalid_config_stops_the_start(start_node):
     assert "node.port" in out
 
 
+def test_public_address_left_as_in_the_example(start_node):
+    code, out = run(start_node, ["--check", CONFIG], env={"TAD_PUBLIC_ADDR": "YOUR_ADDRESS"})
+    assert code != 0
+    assert "TAD_PUBLIC_ADDR" in out and "192.168.2.20" in out, out
+
+
 def test_analyze(start_node):
     code, out = run(start_node, ["--analyze=/etc/littletad/menu.json"])
     assert code == 0, out

@@ -59,13 +59,16 @@ Nothing is cloned or built.
    ```
 
    Next to it make a file `.env` with this machine's address in your network
-   (`ipconfig getifaddr en0` on a Mac, `hostname -I` on Linux) and a password
-   for the page:
+   and a password for the page:
 
    ```bash
-   PUBLIC_ADDR=192.168.2.20
+   PUBLIC_ADDR=YOUR_ADDRESS
    WEB_PASSWORD='choose one'
    ```
+
+   The address is what this prints, for example `192.168.2.20`:
+   `ipconfig getifaddr en0` on a Mac, `hostname -I` on Linux (the first one).
+   With a wrong one the account may register, but calls have no sound.
 
    `PROMPT_LANG=de` or `ru` there makes the voice prompts German or Russian.
    The machine should keep its address: set that in the router.
@@ -96,8 +99,9 @@ Nothing is cloned or built.
 If it does not work:
 
 - **The page says that the registration failed.** 401 or 403: the user name or
-  the password is not the router's. 408: nobody answers at the `registrar`
-  address. Correct the account: Accounts, "Edit…".
+  the password is not the router's. 404: the router has no phone with this
+  internal number; its settings show the right one, and it can change when you
+  add the phone anew. 408: nobody answers at the `registrar` address. Correct the account: Accounts, "Edit…".
 - **Registered, but the machine never answers.** The router has to give calls
   to your number to the new phone, and has to reach this machine: check
   `PUBLIC_ADDR`, and let UDP ports 5060 and 4000–4049 through
@@ -108,6 +112,8 @@ If it does not work:
   another port than the announced one, and a Speedport then plays nothing
   ([orbstack/orbstack#2879](https://github.com/orbstack/orbstack/issues/2879)).
   2.2.5 works.
+- **It answers, but there is no message.** Under Calls the page says so if only
+  silence was heard: speak after the beep, and not muted.
 - `docker compose logs -f` shows what happens during a call.
 
 Then make it yours. Click the scenario's name on the page: it opens as the

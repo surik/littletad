@@ -441,6 +441,8 @@ static void ev_ended(rcall_t *rc)
     add_call(cdr, rc);
     if (rc->last_room[0])
         cJSON_AddStringToObject(cdr, "room", rc->last_room);
+    if (call->message.dropped && !call->message.kept)
+        cJSON_AddStringToObject(cdr, "no_message", call->message.dropped);
     cJSON_AddNumberToObject(cdr, "created_at", (double)call->created_ms);
     o = cJSON_AddObjectToObject(cdr, "a");
     if (call->outgoing)

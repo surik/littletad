@@ -203,6 +203,7 @@ type CDR struct {
 	Called    string `json:"called,omitempty"`
 	From      string `json:"from,omitempty"`
 	Room      string `json:"room,omitempty"` // the last one it was in
+	NoMessage string `json:"no_message,omitempty"`
 	CreatedAt int64  `json:"created_at"`
 	A         Leg    `json:"a"`
 	B         *Leg   `json:"b,omitempty"`

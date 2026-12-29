@@ -33,8 +33,13 @@ func TestCallLogSurvivesRestart(t *testing.T) {
 	f.send(proto.Envelope{Kind: proto.KindEvent, Event: "call.incoming", Seq: 1, Call: "C1",
 		Data: raw(proto.Incoming{Account: "acc", Line: "main", From: "+49301", Called: "+4930", Driver: "node"})})
 	f.send(proto.Envelope{Kind: proto.KindEvent, Event: "call.ended", Seq: 2, Call: "C1",
-		Data: raw(proto.CallEvent{Reason: "remote_hangup", Code: 200})})
+		Data: raw(proto.CallEvent{Reason: "remote_hangup", Code: 200,
+			CDR: &proto.CDR{Account: "acc", NoMessage: "silence"}})})
 	was := waitSnap(t, reg, "call ended", func(s Snapshot) bool { return len(s.Recent) == 1 }).Recent[0]
+
+	if was.NoMessage != "silence" {
+		t.Errorf("no message: %+v", was)
+	}
 
 	now := open().Snapshot().Recent
 	if len(now) != 1 {

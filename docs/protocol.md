@@ -459,7 +459,9 @@ All have the target `call`; the fields are in `data`.
   `answered_at`; `b` is present if a B leg was ever dialled (the last one,
   if several); `a` has a `uri` if the node made the call. `line`, `called`,
   `caller`, `ext` and `from` are as in `call.incoming`; `room` is the last
-  room the call was in. Minutes are computed by the control plane, not the node.
+  room the call was in. `no_message` is there if the caller was recorded
+  (`record`, [scenario.md](scenario.md)) and nothing of it was kept:
+  `silence`, or `short` (less than `min_s`). Minutes are computed by the control plane, not the node.
 
 ### 4.3 Call commands
 

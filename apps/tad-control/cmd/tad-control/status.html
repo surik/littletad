@@ -338,6 +338,7 @@
       .log td.from { order: -2; flex: 1 1 100%; font-size: 16px; overflow-wrap: anywhere; }
       .log td:not(.from, .acts) { color: var(--t2); font-size: 13px; }
       .log td:not(.from) div { display: inline; font-size: 13px; }
+      .log td .nomsg.nomsg { display: block; }
       .log .mono + div { margin-left: .35rem; }
       .log .remote { display: none; }
       #nodes td.acts { flex-basis: 100%; }
@@ -1889,7 +1890,7 @@
       <td>{{if .Called}}<span class="mono">{{.Called}}</span>{{end}}<div class="muted small">{{.Account}}{{with .Line}} · {{.}}{{end}}</div></td>
       <td>{{if .Talk}}{{dur .Talk}}{{else}}<span class="muted">not answered</span>{{end}}</td>
       <td>{{$.RoomTitle .LastRoom}}</td>
-      <td>{{reason .Reason .Outgoing}}{{if .Code}} <span class="muted">{{.Code}}</span>{{end}}</td>
+      <td>{{reason .Reason .Outgoing}}{{if .Code}} <span class="muted">{{.Code}}</span>{{end}}{{with .NoMessage}}<div class="muted small nomsg">{{nomsg .}}</div>{{end}}</td>
       {{if $multi}}<td class="mono">{{.Node}}</td>{{end}}
     </tr>
     {{end}}

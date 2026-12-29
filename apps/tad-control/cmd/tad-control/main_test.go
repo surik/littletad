@@ -59,7 +59,7 @@ func TestStatusPage(t *testing.T) {
 			{Kind: "registration", Node: "n1", Account: "acc-2", Code: 403, Since: now, Numbers: []string{"+4930999"}},
 		},
 		Recent: []node.EndedCall{{ID: "abcdef123456", Node: "n1", Account: "acc-1",
-			Line: "main", LastRoom: "room-7", Ended: now, Reason: "remote_hangup", Code: 200}},
+			Line: "main", LastRoom: "room-7", Ended: now, Reason: "remote_hangup", Code: 200, NoMessage: "silence"}},
 	}
 	var b strings.Builder
 	if err := statusPage.ExecuteTemplate(&b, "page", status{Snapshot: snap}); err != nil {
@@ -69,6 +69,7 @@ func TestStatusPage(t *testing.T) {
 	for _, want := range []string{
 		`class="bad">Nodes <b title="connected">1/2</b>`, `class="bad">Accounts <b title="registered">1/2</b>`,
 		"Node <b>n2</b> is not connected", "Node <b>n1</b> is draining",
+		"no message: only silence was heard",
 		"SIP account <b>acc-2</b> on node <b>n1</b>: registration failed, 403", "&#43;4930999 do not ring here",
 		`class="acc bad"`, `class="tag ok">registered`, "renews every 600 s", "sip.example.com · node n1",
 		"&#43;4930123", "menu", "<span>Main menu</span><i>1</i><span>Information</span>", "2 calls",

@@ -523,6 +523,13 @@ int settings_read_env(tad_settings_t *s, char *err, size_t errlen)
         s->reg_retry_next = comma ? b : a;
     }
 
+    /* an example nobody filled in, as YOUR_ADDRESS, is no address or name */
+    if (s->public_addr[strspn(s->public_addr, "0123456789abcdefghijklmnopqrstuvwxyz"
+                              "ABCDEFGHIJKLMNOPQRSTUVWXYZ.:-")])
+        return fail(err, errlen, "public address \"%s\" (TAD_PUBLIC_ADDR or "
+                    "node.public_addr): expected the address of this machine, "
+                    "as 192.168.2.20", s->public_addr);
+
     /* combinations */
     if (s->max_calls > TAD_BUILD_MAX_CALLS) {
         PJ_LOG(2, (THIS_FILE, "max_calls %u is above the build limit, using %u",

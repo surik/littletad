@@ -1460,6 +1460,7 @@ var statusPage = template.Must(template.New("status").Funcs(template.FuncMap{
 	"moment":  func(t time.Time) string { return t.Format("2 Jan 15:04") },
 	"q":       url.QueryEscape,
 	"reason":  reason,
+	"nomsg":   noMessage,
 	"why":     why,
 	"join":    strings.Join,
 	"steps":   func() template.JS { return template.JS(stepsJS) },
@@ -1500,13 +1501,24 @@ func reason(r string, outgoing bool) string {
 	return r
 }
 
+// noMessage says why a caller who was recorded left none.
+func noMessage(why string) string {
+	switch why {
+	case "silence":
+		return "no message: only silence was heard"
+	case "short":
+		return "no message: too short"
+	}
+	return "no message"
+}
+
 // why says what the answer to a registration means ("" if it says little).
 func why(code int) string {
 	switch code {
 	case 401, 403, 407:
 		return "the server refuses the login: check the user name and the password"
 	case 404:
-		return "the server does not know this user"
+		return "the server does not know this user; on a router: no phone has this internal number"
 	case 408, 502, 503, 504:
 		return "the server does not answer: check its address"
 	}

@@ -4,7 +4,8 @@
 # LittleTAD, an answering machine for your phone number, in one file: nothing
 # to clone or build. Put it into an empty folder, with a file .env next to it:
 #
-#   PUBLIC_ADDR=192.168.1.20      this machine's address in your network
+#   PUBLIC_ADDR=YOUR_ADDRESS      this machine's address in your network: on a Mac
+#                                 "ipconfig getifaddr en0", on Linux "hostname -I"
 #   WEB_PASSWORD='...'            for the page; the user is admin
 #
 # then: docker compose up -d, and open http://localhost:8080. Everything else is

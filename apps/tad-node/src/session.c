@@ -489,7 +489,6 @@ static void a_leg_gone(tad_session_t *s)
     tad_tone_stop(s);
     session_port_drop(&s->detect_slot, &s->detect_port);
     tad_record_stop(s);
-    voicemail_stop(s);          /* hanging up is how most messages end */
     room_leave(s, TAD_LEFT_HANGUP);
     pjsua_cancel_timer(&s->leg[TAD_LEG_B].watch);
     session_close(s);
@@ -518,6 +517,8 @@ static void a_leg_state(tad_session_t *s, const pjsua_call_info *ci)
         break;
     case PJSIP_INV_STATE_DISCONNECTED:
         room_leave(s, TAD_LEFT_HANGUP);      /* call.left before call.ended */
+        voicemail_stop(s);  /* hanging up is how most messages end; the CDR
+                             * says if there is none */
         leg_enter(l, TAD_LEG_GONE);
         ev.type = TAD_EV_ENDED;
         tad_emit(s, &ev);

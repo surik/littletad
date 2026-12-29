@@ -54,6 +54,12 @@ def went_to(cp, cid, timeout=6):
     return ev and ev["data"]["block"]
 
 
+def no_message(cp, cid):
+    """Why there is no message, as call.ended has it; None: nothing said."""
+    ev = cp.wait_event("call.ended", lambda m: m["call"] == cid, timeout=5)
+    return ev["data"]["cdr"].get("no_message")
+
+
 def beep(c, timeout=3):
     """Wait until the beep after the greeting is over."""
     deadline = time.monotonic() + timeout
@@ -140,6 +146,7 @@ def test_hanging_up_keeps_the_message(machine):
     c.rtp.tone = 600
     time.sleep(1.5)
     c.hangup()
+    assert no_message(cp, cid) is None
     ev = cp.wait_event("recording.done", timeout=3)
     assert ev is not None and ev["data"]["call"] == cid
     [(note, _, _)] = stored(node)
@@ -150,9 +157,15 @@ def test_nobody_spoke(machine):
     cp, node, ua = machine()
     c, cid = call(cp, ua)
     assert went_to(cp, cid) == "nothing"
-    c2, _ = call(cp, ua)
-    time.sleep(2)
-    c2.hangup()                         # the caller hangs up at the beep
+    assert no_message(cp, cid) == "silence"
+    c2, cid2 = call(cp, ua)
+    assert beep(c2)
+    c2.hangup()                         # the caller hangs up after the beep
+    assert no_message(cp, cid2) == "silence"
+    c3, cid3 = call(cp, ua)
+    time.sleep(0.4)
+    c3.hangup()                         # and in the greeting: not recorded
+    assert no_message(cp, cid3) is None
     assert cp.wait_event("recording.done", timeout=1.5) is None
     assert stored(node) == []
 

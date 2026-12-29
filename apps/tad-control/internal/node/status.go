@@ -177,6 +177,8 @@ type EndedCall struct {
 	Code     int
 	LastRoom string
 	Outgoing bool // as for CallStatus
+
+	NoMessage string // recorded, but nothing kept: silence, short
 }
 
 const recentMax = 20
@@ -253,6 +255,7 @@ func (r *Registry) ended(node string, c *Call, d *proto.CallEvent) {
 		if r.Room != "" {
 			e.LastRoom = r.Room
 		}
+		e.NoMessage = r.NoMessage
 	}
 	slog.Info("call ended", "node", node, "call", c.ID, "account", e.Account,
 		"reason", e.Reason, "code", e.Code, "driver", c.Incoming.Driver)

@@ -99,6 +99,10 @@ typedef struct {
     unsigned            started, voice_from, voice_to;     /* ticks, ms */
     unsigned            min_ms;
     unsigned            loud, peak; /* frames with speech; the loudest level */
+
+    /* of all the call's recordings, for its CDR */
+    pj_bool_t           kept;       /* one is a message */
+    const char          *dropped;   /* why the last one is none, or NULL */
 } tad_message_t;
 
 struct tad_session {
