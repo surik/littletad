@@ -60,6 +60,9 @@ and the most people it takes. One number does for all of them: its scenario
 has a "Conference room" step that asks for the PIN (`"by_pin": true`,
 [docs/scenario.md](../../docs/scenario.md)). They are in the accounts file and
 go to every node, but a room is on one node: callers on two nodes do not meet.
+If numbers of several nodes lead into a room, its card shows each node with its
+numbers and how many are in; the limit is for each of them. To have two numbers
+for one room, put both accounts on one node.
 
 ```json
 "rooms": [{"room": "family", "name": "Family call", "pin": "482915",

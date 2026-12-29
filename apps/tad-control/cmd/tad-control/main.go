@@ -117,6 +117,7 @@ import (
 	"net/url"
 	"os"
 	"os/signal"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -528,7 +529,6 @@ type status struct {
 	ScenariosReadOnly string `json:",omitempty"`
 	// the rooms callers find by PIN, and the numbers that ask for one
 	ConferenceRooms []roomView
-	RoomNumbers     map[string][]string `json:",omitempty"` // by node
 }
 
 // roomView is a room that is set up, with who is in it now. /api/status, which
@@ -540,17 +540,49 @@ type roomView struct {
 	ListenPIN string `json:"-"`
 	Max       int    `json:"max_participants,omitempty"`
 	In        int    `json:"participants"`
+	// a room is on one node: with two here, these are two conversations
+	Nodes []roomNode `json:"nodes,omitempty"`
+}
+
+// roomNode is a room on one node: the numbers there that lead into it, and
+// who is in it.
+type roomNode struct {
+	Node    string   `json:"node"`
+	Numbers []string `json:"numbers,omitempty"`
+	In      int      `json:"participants"`
+}
+
+// on is the part of the room on a node, added if it is not there yet.
+func (v *roomView) on(node string) *roomNode {
+	i := slices.IndexFunc(v.Nodes, func(n roomNode) bool { return n.Node == node })
+	if i < 0 {
+		i = len(v.Nodes)
+		v.Nodes = append(v.Nodes, roomNode{Node: node})
+	}
+	return &v.Nodes[i]
+}
+
+// RoomNumber is whether any number leads into a room that is set up.
+func (s status) RoomNumber() bool {
+	return slices.ContainsFunc(s.ConferenceRooms, func(r roomView) bool {
+		return slices.ContainsFunc(r.Nodes, func(n roomNode) bool { return len(n.Numbers) > 0 })
+	})
 }
 
 func (s *status) addRooms(f *config.File) {
-	s.RoomNumbers = f.RoomNodes()
 	for _, r := range f.Rooms {
 		v := roomView{ID: r.Room, Title: r.Title(), PIN: r.PIN, ListenPIN: r.ListenPIN, Max: r.Max}
+		for _, w := range f.Ways(r.Room) {
+			n := v.on(w.Node)
+			n.Numbers = append(n.Numbers, config.Spaced(w.Number))
+		}
 		for _, live := range s.Rooms {
 			if live.Name == r.Room {
 				v.In += len(live.Members)
+				v.on(live.Node).In = len(live.Members)
 			}
 		}
+		sort.Slice(v.Nodes, func(i, j int) bool { return v.Nodes[i].Node < v.Nodes[j].Node })
 		s.ConferenceRooms = append(s.ConferenceRooms, v)
 	}
 	sort.SliceStable(s.ConferenceRooms, func(i, j int) bool {
@@ -1116,6 +1148,7 @@ func deleteRoom(reg *node.Registry, store *config.Store, may func() error) http.
 // text is made here, so nothing else can be sent with the owner's mail.
 func invitation(store *config.Store, mailing *mail.Service, may func() error) http.HandlerFunc {
 	type way struct {
+		Node   string `json:"node"`
 		Number string `json:"number"`
 		Text   string `json:"text"`
 	}
@@ -1127,7 +1160,7 @@ func invitation(store *config.Store, mailing *mail.Service, may func() error) ht
 		}
 		ways := []way{}
 		for _, x := range store.File().Ways(rm.Room) {
-			ways = append(ways, way{x.Number, x.Text(rm)})
+			ways = append(ways, way{x.Node, x.Number, x.Text(rm)})
 		}
 		if r.Method == http.MethodGet {
 			w.Header().Set("Content-Type", "application/json")

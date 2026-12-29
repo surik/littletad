@@ -311,13 +311,3 @@ func Spaced(n string) string {
 	cc := countryCode(n)
 	return "+" + cc + " " + n[1+len(cc):]
 }
-
-// RoomNodes are the nodes whose numbers lead to rooms by PIN, with those
-// numbers. A room is on one node: callers on two nodes do not meet.
-func (f *File) RoomNodes() map[string][]string {
-	out := map[string][]string{}
-	for _, w := range f.Ways("") {
-		out[w.Node] = append(out[w.Node], Spaced(w.Number))
-	}
-	return out
-}

@@ -858,6 +858,30 @@ func TestRooms(t *testing.T) {
 			t.Errorf("the page lacks %q", want)
 		}
 	}
+	if strings.Contains(b.String(), "on each node") {
+		t.Error("a room of one node is shown as split")
+	}
+
+	// the same room on a second node, where no number leads: two conversations
+	s.ConferenceRooms = nil
+	s.Rooms = append(s.Rooms, node.Room{Name: id, Node: "z", Members: []node.CallStatus{{ID: "C3"}, {ID: "C4"}}})
+	s.addRooms(store.File())
+	if n := s.ConferenceRooms[0].Nodes; len(n) != 2 || n[0].In != 1 || len(n[0].Numbers) != 1 || n[1].In != 2 || len(n[1].Numbers) != 0 {
+		t.Errorf("split: %+v", n)
+	}
+	b.Reset()
+	if err := statusPage.ExecuteTemplate(&b, "content", s); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"at most 10 people on each node", "1 in room", "2 in room", "no number leads here now", "49 3012345678"} {
+		if !strings.Contains(b.String(), want) {
+			t.Errorf("the split room lacks %q", want)
+		}
+	}
+	if strings.Contains(b.String(), "3 in room") {
+		t.Error("people of two conversations are added up")
+	}
+
 	js, _ := json.Marshal(s)
 	if strings.Contains(string(js), "482915") || !strings.Contains(string(js), `"name":"Family"`) {
 		t.Errorf("status: %s", js)

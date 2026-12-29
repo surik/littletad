@@ -159,6 +159,10 @@
     .room .title { min-width: 0; overflow-wrap: anywhere; }
     .room .pins { display: flex; flex-wrap: wrap; gap: .2rem 1.2rem; }
     .room .pins .mono { font-size: 16px; }
+    .room .split { margin: .5rem 0; border: 1px solid var(--line); border-radius: 8px; padding: 0 .6rem; }
+    .room .split li { flex-wrap: nowrap; }
+    .room .split .tag { white-space: nowrap; }
+    .room p.warn { color: var(--warn); margin: 0; }
     .room .acts { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .6rem; }
     .note { border-radius: 10px; background: var(--warnbg); color: var(--warn); padding: .6rem .9rem; margin: 0 0 .75rem; }
 
@@ -475,6 +479,7 @@
     <div id="iv-some">
       <label id="iv-numberbox">Number to call
         <select id="iv-number"></select></label>
+      <p id="iv-nodes" class="note" hidden>These numbers are on different nodes, and each node has its own conversation. Send everyone the same number, or they will not hear each other.</p>
       <label>Text to send
         <textarea id="iv-text" rows="7" readonly></textarea></label>
       <p id="iv-tap" class="muted">“One tap” is for a phone: the commas are pauses, then it types the digits.</p>
@@ -970,9 +975,11 @@
           iv$('some').hidden = !ivWays.length;
           iv$('none').hidden = !!ivWays.length;
           iv$('numberbox').hidden = ivWays.length < 2;
+          var split = ivWays.some(function (w) { return w.node !== ivWays[0].node; });
+          iv$('nodes').hidden = !split;
           iv$('form').hidden = !d.mail;
           iv$('nomail').hidden = d.mail;
-          iv$('number').replaceChildren.apply(iv$('number'), ivWays.map(function (w) { return new Option(w.number); }));
+          iv$('number').replaceChildren.apply(iv$('number'), ivWays.map(function (w) { return new Option(split ? w.number + ' · node ' + w.node : w.number); }));
           ivDraw();
         })
         .catch(function (err) { if (turn === ivTurn) ivSay(err.message); });
@@ -1888,19 +1895,27 @@
 <h2>Rooms <span class="muted">{{with .AccountsReadOnly}}view only: {{.}}{{else}}one number for all: the PIN a caller types decides which room they join{{end}}</span>
   <button class="btn" data-room-edit=""{{if .AccountsReadOnly}} disabled{{end}}>New room…</button></h2>
 {{if .ConferenceRooms}}
-{{if gt (len .RoomNumbers) 1}}
-<p class="note">{{range $node, $numbers := .RoomNumbers}}Node {{$node}} answers {{join $numbers ", "}}. {{end}}People who call numbers of different nodes do not hear each other, even with the same PIN: give out the number of one node.</p>
-{{else if not .RoomNumbers}}
+{{if not .RoomNumber}}
 <p class="note">No phone number asks for a PIN yet: add the step “Conference room” to a scenario (<a href="#scenarios">Scenarios</a>, Edit…) and choose that scenario in an account.</p>
 {{end}}
 <div class="rooms">
   {{range .ConferenceRooms}}
+  {{$split := gt (len .Nodes) 1}}
   <div class="room" data-roomid="{{.ID}}" data-title="{{.Title}}">
     <h3><span class="title">{{.Title}}</span>
-      {{if .In}}<span class="tag ok">{{.In}} in room</span>{{else}}<span class="tag">empty</span>{{end}}</h3>
+      {{if $split}}{{else if .In}}<span class="tag ok">{{.In}} in room</span>{{else}}<span class="tag">empty</span>{{end}}</h3>
     <div class="pins"><span><span class="mono">{{.PIN}}</span> <span class="muted small">PIN</span></span>
       {{- with .ListenPIN}}<span><span class="mono">{{.}}</span> <span class="muted small">listen only</span></span>{{end}}</div>
-    {{with .Max}}<div class="muted small">at most {{.}} people</div>{{end}}
+    {{with .Max}}<div class="muted small">at most {{.}} people{{if $split}} on each node{{end}}</div>{{end}}
+    {{if $split}}
+    <ul class="split">
+      {{range .Nodes}}
+      <li><span class="who">{{.Node}} {{with .Numbers}}<span class="muted small mono">{{join . ", "}}</span>{{else}}<span class="muted small">no number leads here now</span>{{end}}</span>
+        {{if .In}}<span class="tag ok">{{.In}} in room</span>{{else}}<span class="tag">empty</span>{{end}}</li>
+      {{end}}
+    </ul>
+    <p class="warn small">A separate conversation on each node: who calls a number of one does not hear who calls the other. Give everyone the same number.</p>
+    {{end}}
     <div class="acts">
       <button data-invitation="{{.ID}}" data-title="{{.Title}}">Copy invitation…</button>
       {{if not $.AccountsReadOnly}}<button data-room-edit="{{.ID}}" data-title="{{.Title}}">Edit…</button>{{end}}

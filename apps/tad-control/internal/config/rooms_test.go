@@ -138,7 +138,4 @@ func TestInvitation(t *testing.T) {
 	if w := f.Ways("other"); len(w) != 2 {
 		t.Errorf("another room: %+v", w)
 	}
-	if n := f.RoomNodes(); len(n) != 2 || len(n["a"]) != 1 {
-		t.Errorf("nodes: %v", n)
-	}
 }
