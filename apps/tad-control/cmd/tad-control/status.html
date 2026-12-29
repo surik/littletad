@@ -590,13 +590,13 @@
         <label><input type="radio" name="kind" value="voicemail"><span>Answering machine
           <small>A greeting, then the caller leaves a message</small></span></label>
         <label><input type="radio" name="kind" value="conference"><span>Conference with a PIN
-          <small>Whoever enters the PIN joins the others</small></span></label>
+          <small>The PIN a caller types decides which room they join</small></span></label>
         <label><input type="radio" name="kind" value="hours"><span>Opening hours
           <small>The caller leaves a message; when you are closed, after another greeting</small></span></label>
         <label><input type="radio" name="kind" value="menu"><span>Menu
-          <small>1 joins the conference, 2 leaves a message</small></span></label>
+          <small>1 asks for the PIN of a room, 2 leaves a message</small></span></label>
       </fieldset>
-      <label id="sc-pinbox">PIN of the conference, 4 to 8 digits
+      <label id="sc-pinbox">PIN of your first room, 4 to 8 digits
         <input id="sc-pin" inputmode="numeric" pattern="[0-9]{4,8}" title="4 to 8 digits" maxlength="8" autocomplete="off"></label>
       <label id="sc-openbox">Open Monday to Friday
         <input id="sc-open" autocomplete="off" placeholder="09:00-12:00, 13:00-18:00"></label>
@@ -1470,9 +1470,12 @@
       while (taken.indexOf(out) >= 0) out = name + ' ' + (++n);
       return out;
     }
+    function scRooms() {
+      return Array.prototype.map.call(app.querySelectorAll('[data-roomid]'), function (e) { return e.dataset.title; });
+    }
     function scDraw() {
       var file = scForm.elements.from.value === 'file', kind = scForm.elements.kind.value;
-      var pin = !file && (kind === 'conference' || kind === 'menu'), open = !file && kind === 'hours';
+      var conf = !file && (kind === 'conference' || kind === 'menu'), rooms = scRooms(), pin = conf && !rooms.length, open = !file && kind === 'hours';
       var zone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
       sc$('ready').hidden = file;
       sc$('filebox').hidden = !file;
@@ -1483,6 +1486,9 @@
       sc$('open').required = open;
       var hint = '';
       if (open) hint = 'Time zone ' + zone + ', as in your browser. The ready announcement says Monday to Friday, nine to six: with other hours, put your own after_hours.wav under Sounds.';
+      if (pin) hint = 'The room is made with it: change it, or add more, under Rooms.';
+      else if (conf) hint = 'Callers type the PIN of a room: ' + rooms.join(', ') + '. Change them, or add more, under Rooms.';
+      if (pin && !sc$('pin').value) sc$('pin').value = roPIN();
       sc$('hint').textContent = hint;
       sc$('hint').hidden = !hint;
       if (!scNamed && !file) sc$('name').value = scFree(KINDS[kind]);
@@ -1542,7 +1548,7 @@
         body.document = scDoc;
       } else {
         body.kind = kind;
-        if (kind === 'conference' || kind === 'menu') body.pin = sc$('pin').value;
+        if (!sc$('pin').disabled) body.pin = sc$('pin').value;
         if (kind === 'hours') {
           body.open = sc$('open').value;
           body.zone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
@@ -1899,7 +1905,7 @@
   <button class="btn" data-room-edit=""{{if .AccountsReadOnly}} disabled{{end}}>New room…</button></h2>
 {{if .ConferenceRooms}}
 {{if not .RoomNumber}}
-<p class="note">No phone number asks for a PIN yet: add the step “Conference room” to a scenario (<a href="#scenarios">Scenarios</a>, Edit…) and choose that scenario in an account.</p>
+<p class="note">No phone number asks for a PIN yet: choose a scenario with the step “Conference room” in an account. A ready-made one is under <a href="#scenarios">Scenarios</a>, New scenario….</p>
 {{end}}
 <div class="rooms">
   {{range .ConferenceRooms}}

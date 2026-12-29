@@ -376,8 +376,18 @@ func main() {
 		if err := dec.Decode(&n); err != nil {
 			return "", err
 		}
-		file, err := store.AddScenario(n)
-		return "added as " + file + "; choose it in an account", err
+		file, room, err := store.AddScenario(n)
+		if err != nil {
+			return "", err
+		}
+		done := "added as " + file
+		if room != nil {
+			if _, err := apply(r.Context(), reg, room, ""); err != nil {
+				return "", err
+			}
+			done += ", with a room"
+		}
+		return done + "; choose it in an account", nil
 	}))
 	mux.HandleFunc("/api/scenario/delete", scenario(mayScenario, func(w http.ResponseWriter, r *http.Request) (string, error) {
 		return "deleted", store.DeleteScenario(r.URL.Query().Get("file"))
@@ -992,20 +1002,9 @@ func saved(w http.ResponseWriter, r *http.Request, reg *node.Registry, c *config
 		w.Write([]byte("saved; no account answers with it yet\n"))
 		return
 	}
-	ok, refused := reg.Reconfigure(r.Context(), id)
-	if len(refused) > 0 {
-		var msg []string
-		for n, e := range refused {
-			msg = append(msg, "node "+n+": "+e.Error())
-		}
-		sort.Strings(msg)
-		if err := c.Undo(); err != nil {
-			msg = append(msg, "and the old file could not be put back: "+err.Error())
-		} else {
-			reg.Reconfigure(context.Background(), id)
-			msg = append(msg, "nothing was changed")
-		}
-		http.Error(w, "refused: "+strings.Join(msg, "; "), http.StatusBadGateway)
+	ok, err := apply(r.Context(), reg, c, id)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
 	slog.Info("api", "path", r.URL.Path, "query", r.URL.RawQuery, "result", "saved", "nodes", ok)
@@ -1016,12 +1015,32 @@ func saved(w http.ResponseWriter, r *http.Request, reg *node.Registry, c *config
 	fmt.Fprintf(w, "saved; sent to %s\n", strings.Join(ok, ", "))
 }
 
+// apply sends node id ("": all) the configuration as c has changed it, and
+// says which took it. If one refuses, c is undone.
+func apply(ctx context.Context, reg *node.Registry, c *config.Change, id string) ([]string, error) {
+	ok, refused := reg.Reconfigure(ctx, id)
+	if len(refused) == 0 {
+		return ok, nil
+	}
+	var msg []string
+	for n, e := range refused {
+		msg = append(msg, "node "+n+": "+e.Error())
+	}
+	sort.Strings(msg)
+	if err := c.Undo(); err != nil {
+		msg = append(msg, "and the old file could not be put back: "+err.Error())
+	} else {
+		reg.Reconfigure(context.Background(), id)
+		msg = append(msg, "nothing was changed")
+	}
+	return nil, errors.New("refused: " + strings.Join(msg, "; "))
+}
+
 var errNoPassword = errors.New("the page has no password (WEB_PASSWORD), so SIP accounts cannot be changed on it")
 
 var errScenarioNoPassword = errors.New("the page has no password (WEB_PASSWORD), so scenarios cannot be changed on it")
 
-// scenario is a POST that adds or deletes a scenario file; the nodes have
-// nothing to do with it.
+// scenario is a POST that adds or deletes a scenario file.
 func scenario(may func() error, f func(http.ResponseWriter, *http.Request) (string, error)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if !mayPost(w, r) {

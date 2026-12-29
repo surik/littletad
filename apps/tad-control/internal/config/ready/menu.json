@@ -8,22 +8,21 @@
       "type": "menu", "name": "Menu",
       "prompt": {"files": ["short_menu.wav"], "loop": true},
       "options": [
-        {"keys": "1", "next": "pin"},
+        {"keys": "1", "next": "room"},
         {"keys": "2", "next": "message"}
       ],
       "invalid": {"files": ["wrong.wav"]},
       "attempts": 5, "exhausted": "bye",
       "silence": {"s": 60, "next": "bye"}
     },
-    "pin": {
-      "type": "input", "name": "Conference, with a PIN",
+    "room": {
+      "type": "room", "name": "Conference", "by_pin": true,
       "prompt": {"files": ["enter_pin.wav"], "loop": true},
-      "digits": "@DIGITS@", "accept": ["@PIN@"], "next": "room",
       "invalid": {"files": ["pin_wrong.wav"]},
       "attempts": 3, "exhausted": "bye",
-      "silence": {"s": 30, "next": "bye"}
+      "silence": {"s": 30, "next": "bye"},
+      "announce": ["joined.wav"], "full": "room_full"
     },
-    "room": {"type": "room", "name": "Conference", "room": "@ROOM@", "announce": ["joined.wav"], "full": "room_full"},
     "room_full": {"type": "message", "name": "Conference full", "files": ["room_full.wav"], "next": "end"},
     "message": {
       "type": "record", "name": "Leave a message",

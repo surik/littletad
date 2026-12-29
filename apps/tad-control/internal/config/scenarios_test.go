@@ -39,11 +39,15 @@ func TestReadyScenarios(t *testing.T) {
 	s, dir := scenarioStore(t)
 	for _, n := range []NewScenario{
 		{Kind: "voicemail", Name: `Mum "and" dad`},
-		{Kind: "conference", Name: "Familie Müller", PIN: "567890"},
+		{Kind: "conference", Name: "Familie Müller", PIN: "567893"},
 		{Kind: "hours", Name: "Hours", Open: "9-12, 13:00–17:30", Zone: "Europe/Berlin"},
 		{Kind: "menu", Name: "Меню", PIN: "4711"},
+		{Kind: "menu", Name: "Second"}, // of the rooms there are
 	} {
-		file, err := s.AddScenario(n)
+		file, room, err := s.AddScenario(n)
+		if (room != nil) != (n.PIN != "") {
+			t.Errorf("%s: room %v", n.Kind, room)
+		}
 		if err != nil {
 			t.Fatalf("%s: %v", n.Kind, err)
 		}
@@ -51,10 +55,9 @@ func TestReadyScenarios(t *testing.T) {
 		var doc struct {
 			Name   string
 			Blocks map[string]struct {
-				Type, Room string
-				Digits     int
-				Accept     []string
-				Week       map[string][]string
+				Type  string
+				ByPIN bool `json:"by_pin"`
+				Week  map[string][]string
 			}
 		}
 		if err := json.Unmarshal(b, &doc); err != nil || doc.Name != n.Name || strings.Contains(string(b), "@") {
@@ -64,11 +67,8 @@ func TestReadyScenarios(t *testing.T) {
 			if bl.Type == "dial" || bl.Type == "transfer" {
 				t.Errorf("%s calls somebody", n.Kind)
 			}
-			if bl.Type == "input" && (bl.Digits != len(n.PIN) || !slices.Equal(bl.Accept, []string{n.PIN})) {
-				t.Errorf("%s: PIN %+v", n.Kind, bl)
-			}
-			if bl.Type == "room" && bl.Room+".json" != file {
-				t.Errorf("%s: room %q", file, bl.Room)
+			if bl.Type == "room" && !bl.ByPIN {
+				t.Errorf("%s: %+v", file, bl)
 			}
 			if bl.Type == "hours" && (len(bl.Week) != 5 || !slices.Equal(bl.Week["fri"], []string{"09:00-12:00", "13:00-17:30"})) {
 				t.Errorf("hours: %v", bl.Week)
@@ -85,7 +85,15 @@ func TestReadyScenarios(t *testing.T) {
 			t.Errorf("no %s: %v", name, s.Scenarios())
 		}
 	}
+	rooms := s.Rooms()
+	if len(rooms) != 2 || rooms[0].Room != "familie-mueller" || rooms[0].Name != "Familie Müller" || rooms[0].PIN != "567893" ||
+		rooms[1].Name != "Conference" || rooms[1].PIN != "4711" {
+		t.Errorf("rooms: %+v", rooms)
+	}
 	for want, n := range map[string]NewScenario{
+		"too easy":      {Kind: "conference", Name: "x", PIN: "1234"},
+		"too close":     {Kind: "conference", Name: "x", PIN: "47112"},
+		"60 characters": {Kind: "conference", Name: strings.Repeat("x", 61), PIN: "8206"}, // the room is taken back
 		"PIN":           {Kind: "conference", Name: "x", PIN: "12"},
 		"name":          {Kind: "voicemail", Name: " "},
 		"open":          {Kind: "hours", Name: "x", Open: "17:00-09:00", Zone: "UTC"},
@@ -94,9 +102,27 @@ func TestReadyScenarios(t *testing.T) {
 		"choose":        {Kind: "../accounts", Name: "x"},
 		"no such block": {Name: "x", Document: `{"start":"b","blocks":{"a":{"type":"hangup"}}}`},
 	} {
-		if _, err := s.AddScenario(n); err == nil || !strings.Contains(err.Error(), want) {
+		if _, _, err := s.AddScenario(n); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%+v: %v, want %q", n, err, want)
 		}
+	}
+	if len(s.Rooms()) != 2 {
+		t.Errorf("rooms: %+v", s.Rooms())
+	}
+}
+
+func TestReadyConferenceNeedsARoom(t *testing.T) {
+	s, _ := scenarioStore(t)
+	if _, _, err := s.AddScenario(NewScenario{Kind: "conference", Name: "Family"}); err == nil || !strings.Contains(err.Error(), "no room yet") {
+		t.Error(err)
+	}
+	was := len(s.Scenarios())
+	file, room, err := s.AddScenario(NewScenario{Kind: "conference", Name: "Family", PIN: "482915"})
+	if err != nil || len(s.Rooms()) != 1 || !slices.Contains(s.Scenarios(), file) {
+		t.Fatal(file, err)
+	}
+	if err := room.Undo(); err != nil || len(s.Rooms()) != 0 || len(s.Scenarios()) != was {
+		t.Errorf("undone: %v, %+v, %v", err, s.Rooms(), s.Scenarios())
 	}
 }
 
@@ -104,7 +130,7 @@ func TestScenarioFiles(t *testing.T) {
 	s, dir := scenarioStore(t)
 	add := func(name, want string) {
 		t.Helper()
-		if got, err := s.AddScenario(NewScenario{Name: name, Document: "\ufeff" + tiny}); err != nil || got != want {
+		if got, _, err := s.AddScenario(NewScenario{Name: name, Document: "\ufeff" + tiny}); err != nil || got != want {
 			t.Errorf("%q: %q, %v; want %q", name, got, err, want)
 		}
 	}

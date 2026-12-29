@@ -347,7 +347,7 @@ def test_account_from_the_page():
 
 def test_scenario_from_the_page():
     """Every ready-made scenario is one the node takes, once an account is set
-    to it; the conference lets in who has the PIN. A file is taken as it is,
+    to it; the first one with a conference makes the room its PIN is for. A file is taken as it is,
     one no account has can be deleted."""
     reg = Registrar(users={"tester": "right"})
     ua = UA("speedport", NODES["speedport"])
@@ -366,7 +366,7 @@ def test_scenario_from_the_page():
         assert get("/api/scenario/add", auth=None, method="POST", data=b"{}")[0] == 401
         assert post("/api/scenario/add", {"kind": "conference", "name": "x", "pin": "1"})[0] == 400
         ready = {"voicemail": {}, "hours": {"open": "09:00-18:00", "zone": "Europe/Berlin"},
-                 "menu": {"pin": "4711"}, "conference": {"pin": "47110"}}
+                 "menu": {"pin": "4711"}, "conference": {}}    # the menu's room does for both
         url = account
         for kind, more in ready.items():
             code, body = post("/api/scenario/add", {"kind": kind, "name": f"Test {kind}", **more})
@@ -388,8 +388,8 @@ def test_scenario_from_the_page():
         assert wait_for(c.rtp.idle)
         time.sleep(3)    # typed keys count once the caller pauses
         assert not status()["Rooms"]
-        c.rtp.send_rfc4733("47110")
-        assert wait_for(lambda: [r for r in status()["Rooms"] or [] if r["Name"] == "test-conference"], 10)
+        c.rtp.send_rfc4733("4711")
+        assert wait_for(lambda: [r for r in status()["Rooms"] or [] if r["Name"] == "conference"], 10)
         c.hangup()
         assert wait_for(lambda: not calls())
 
@@ -399,6 +399,7 @@ def test_scenario_from_the_page():
         assert s["unknown_sounds"] == ["hello.wav"], s
         assert get("/api/scenario?file=" + s["file"]) == (200, file.encode())
         assert get("/api/scenario/delete?file=" + s["file"], method="POST")[0] == 200
+        assert post("/api/room/delete?room=conference")[0] == 200    # only asked for by its PIN
         used = scenario("test-conference.json")["file"]
         assert get("/api/scenario/delete?file=" + used, method="POST")[0] == 400
 

@@ -17,6 +17,8 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"littletad/tad-control/internal/proto"
 )
 
 // Ready-made scenarios. "@...@" is filled in from a NewScenario. They play
@@ -124,7 +126,7 @@ type NewScenario struct {
 	Name     string `json:"name"`
 	Document string `json:"document,omitempty"` // kept as it is
 	Kind     string `json:"kind,omitempty"`     // voicemail, conference, hours, menu
-	PIN      string `json:"pin,omitempty"`      // conference, menu
+	PIN      string `json:"pin,omitempty"`      // conference, menu: of a room to make for it
 	Open     string `json:"open,omitempty"`     // hours: "09:00-12:00, 13:00-17:00"
 	Zone     string `json:"zone,omitempty"`     // hours: Europe/Berlin
 }
@@ -132,7 +134,47 @@ type NewScenario struct {
 // AddScenario writes a new scenario file next to the accounts file, under a
 // name made of n.Name that no file has, and returns that. No account answers
 // with it yet, so the nodes hear of it only when one is set to it.
-func (s *Store) AddScenario(n NewScenario) (string, error) {
+//
+// A ready-made one with a conference asks for the PIN of a room (SetRoom).
+// With n.PIN a room is made, too: the Change, nil without one, is for the
+// nodes, and its Undo takes the scenario back as well.
+func (s *Store) AddScenario(n NewScenario) (string, *Change, error) {
+	var room *Change
+	if n.Document == "" && (n.Kind == "conference" || n.Kind == "menu") {
+		if strings.TrimSpace(n.PIN) == "" {
+			if len(s.Rooms()) == 0 {
+				return "", nil, errors.New("there is no room yet: give the PIN of the first one")
+			}
+		} else {
+			var err error
+			if room, err = s.SetRoom("", proto.Room{Name: n.room(), PIN: n.PIN}); err != nil {
+				return "", nil, err
+			}
+		}
+	}
+	file, err := s.addScenario(n)
+	if err != nil {
+		if room != nil {
+			err = errors.Join(err, room.Undo())
+		}
+		return "", nil, err
+	}
+	if room != nil {
+		room.added = filepath.Join(filepath.Dir(s.path), file)
+	}
+	return file, room, nil
+}
+
+// room is the name of the room made with it.
+func (n NewScenario) room() string {
+	name := []rune(strings.TrimSpace(n.Name))
+	if n.Kind == "menu" {
+		return "Conference"
+	}
+	return strings.TrimSpace(string(name[:min(len(name), 40)]))
+}
+
+func (s *Store) addScenario(n NewScenario) (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := s.ScenariosWritable(); err != nil {
@@ -149,7 +191,7 @@ func (s *Store) AddScenario(n NewScenario) (string, error) {
 	doc := []byte(strings.TrimPrefix(n.Document, "\ufeff"))
 	if n.Document == "" {
 		var err error
-		if doc, err = n.fill(base); err != nil {
+		if doc, err = n.fill(); err != nil {
 			return "", err
 		}
 	}
@@ -199,7 +241,7 @@ var (
 	umlauts   = strings.NewReplacer("ä", "ae", "ö", "oe", "ü", "ue", "ß", "ss")
 )
 
-// fileStem makes a file name, and the name of a room, of a scenario's name.
+// fileStem makes a file name, or the id of a room, of a name.
 func fileStem(name string) string {
 	s := notInFile.ReplaceAllString(umlauts.Replace(strings.TrimSuffix(strings.ToLower(name), ".json")), "-")
 	if len(s) > 40 {
@@ -214,7 +256,7 @@ func fileStem(name string) string {
 var pinForm = regexp.MustCompile(`^[0-9]{4,8}$`)
 
 // fill makes the document of a ready-made scenario.
-func (n NewScenario) fill(room string) ([]byte, error) {
+func (n NewScenario) fill() ([]byte, error) {
 	var b []byte
 	switch n.Kind {
 	case "voicemail", "conference", "hours", "menu":
@@ -222,14 +264,7 @@ func (n NewScenario) fill(room string) ([]byte, error) {
 	default:
 		return nil, errors.New("choose a scenario or a file")
 	}
-	put := map[string]any{"NAME": n.Name, "ROOM": room}
-	if n.Kind == "conference" || n.Kind == "menu" {
-		n.PIN = strings.TrimSpace(n.PIN)
-		if !pinForm.MatchString(n.PIN) {
-			return nil, errors.New("PIN: 4 to 8 digits")
-		}
-		put["PIN"], put["DIGITS"] = n.PIN, len(n.PIN)
-	}
+	put := map[string]any{"NAME": n.Name}
 	if n.Kind == "hours" {
 		open, err := spans(n.Open)
 		if err != nil {

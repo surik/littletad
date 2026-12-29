@@ -54,7 +54,7 @@ func Create(path, id string) (bool, error) {
 	}
 	s := &Store{path: path}
 	if _, err := os.Lstat(filepath.Join(filepath.Dir(path), "voicemail.json")); errors.Is(err, os.ErrNotExist) {
-		if _, err := s.AddScenario(NewScenario{Name: "Voicemail", Kind: "voicemail"}); err != nil {
+		if _, _, err := s.AddScenario(NewScenario{Name: "Voicemail", Kind: "voicemail"}); err != nil {
 			return false, err
 		}
 	}
@@ -89,6 +89,8 @@ type Change struct {
 	old  []byte
 	f    *File
 
+	added string // a scenario file written with it
+
 	Unused bool // a scenario no account has: nothing new for the nodes
 }
 
@@ -100,6 +102,9 @@ func (c *Change) Undo() error {
 		return err
 	}
 	c.s.set(c.f)
+	if c.added != "" {
+		return os.Remove(c.added)
+	}
 	return nil
 }
 

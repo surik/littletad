@@ -212,8 +212,10 @@ Scenarios are listed under `/#scenarios` and as `Scenarios` in `/api/status`. A
 new one is written next to the accounts file, under a file name made of its name
 that is free, and the nodes hear of it once an account is set to it. It is a
 document (`document`, a string, kept as it is) or a ready-made one
-(`internal/config/ready`): `kind` is `voicemail`, `conference` or `menu` (with a
-`pin`), or `hours` (with `open`, Monday to Friday, and `zone`). One that an
+(`internal/config/ready`): `kind` is `voicemail`, `conference`, `menu`, or
+`hours` (with `open`, Monday to Friday, and `zone`). `conference` and `menu` ask
+for the PIN of a room; with a `pin` that room is made, too, which they need if
+there is none yet. One that an
 account has cannot be deleted. `unknown_sounds` are files it plays that are
 neither among the owner's nor ready prompts of the demo; the node may still have
 them.

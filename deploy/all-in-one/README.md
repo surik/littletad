@@ -42,9 +42,10 @@ gets the old one back, and the file is not changed). Passwords show as
 image's own) open for viewing only.
 
 "Scenarios" lists what there is to answer with, and which accounts do. "New
-scenario…" adds a ready-made one (an answering machine, a conference with a PIN
-you choose, opening hours, a menu) or a file of yours, next to the accounts
-file. Callers get it once you choose it in an account. The ready ones play the
+scenario…" adds a ready-made one (an answering machine, a conference with a PIN,
+opening hours, a menu) or a file of yours, next to the accounts file. The
+conference and the menu ask for the PIN of a room; if there is none yet, the
+first one is made with them. Callers get it once you choose it in an account. The ready ones play the
 demo's prompts and call nobody: a number to connect to needs `dial_allow`, which
 is set in the accounts file only. Only a scenario that no account has can be
 deleted.

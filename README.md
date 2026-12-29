@@ -125,7 +125,7 @@ upload a file.
 - **More SIP accounts**: "Add account…" on the page, with what a Speedport, easybell or
   another provider gives you.
 - **Another scenario**: "New scenario…" under Scenarios adds a ready-made one (a
-  conference with your PIN, opening hours, a menu) or your own file; "Edit…"
+  conference with a PIN, opening hours, a menu) or your own file; "Edit…"
   changes its steps. Then choose it in an account.
 - **Messages by mail**, with the recording: "Mail settings…" under
   Messages on the page. Gmail, GMX and iCloud need only your login there.
