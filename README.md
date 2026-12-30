@@ -228,6 +228,14 @@ MODE=remote-down tests/sip/run.sh   # control plane down: scenarios take over
   `cmake -DTAD_SANITIZE=ON`) builds with AddressSanitizer and
   UndefinedBehaviorSanitizer; any finding stops the server and fails the run.
 
+## How it is made
+
+I used to write this kind of software by hand. With AI it is much easier now:
+I decide what LittleTAD does and how it is built, and test it on real phone
+lines, while Claude writes most of the code, the tests and the documentation.
+The commits say so. Every change runs through the tests in CI, with real SIP
+calls. If something is wrong, that is my responsibility: please open an issue.
+
 ## Contributing
 
 Bug reports and patches are welcome: [CONTRIBUTING.md](CONTRIBUTING.md).
