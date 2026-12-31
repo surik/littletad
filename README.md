@@ -224,6 +224,8 @@ MODE=remote-down tests/sip/run.sh   # control plane down: scenarios take over
   Docker socket: options, signals, environment, RTP ports, and accounts
   from a fake control plane registering at a test registrar (digest auth,
   retries, runtime changes, drain, heartbeat).
+* **Load** (`tests/load/run.sh`, not part of the above): how many calls a node
+  carries, with the results in [docs/capacity.md](docs/capacity.md).
 * **Sanitizers**: `docker build --build-arg SANITIZE=ON apps/tad-node` (or
   `cmake -DTAD_SANITIZE=ON`) builds with AddressSanitizer and
   UndefinedBehaviorSanitizer; any finding stops the server and fails the run.
