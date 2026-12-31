@@ -109,7 +109,7 @@
     .tag.ok { color: var(--ok); background: var(--okbg); border-color: transparent; }
     .tag.warn { color: var(--warn); background: var(--warnbg); border-color: transparent; }
     .tag.bad { color: var(--dan); background: var(--danbg); border-color: transparent; }
-    .tag.acc { color: var(--acc); background: var(--accbg); border-color: transparent; }
+    .tag.acc { color: var(--acc); background: var(--accbg); border-color: transparent; border-radius: 999px; margin: 0; overflow: visible; }
 
     button, a.btn {
       font: inherit; font-size: 12px; padding: .15rem .6rem; border-radius: 6px;
@@ -196,6 +196,9 @@
     dialog.small-form::backdrop { background: #0006; }
     .small-form h3 { margin: 0 0 .6rem; font-size: 1rem; overflow-wrap: anywhere; }
     .small-form label { display: block; margin: 0 0 .7rem; font-size: 13px; color: var(--t2); }
+    .small-form label.check { display: flex; gap: .55rem; align-items: center; }
+    .small-form label.check input { width: auto; min-height: 0; margin: 0; padding: 0; flex: none; }
+    .small-form label.check:has(input:disabled) { opacity: .55; }
     .small-form input, .small-form select {
       display: block; width: 100%; margin-top: .2rem; padding: .4rem .6rem; font: inherit; font-size: 16px;
       border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--t);
@@ -464,6 +467,11 @@
         <label>At most
           <select id="ro-max"></select></label>
       </div>
+      <label for="ro-host">PIN of the host
+        <span class="with"><input id="ro-host" class="mono" inputmode="numeric" pattern="[0-9]{4,8}" title="4 to 8 digits" maxlength="8" autocomplete="off" placeholder="no host">
+          <button type="button" id="ro-hostnew">New PIN</button></span></label>
+      <label class="check"><input type="checkbox" id="ro-wait"><span>The others hear music until the host is there</span></label>
+      <label class="check"><input type="checkbox" id="ro-end"><span>The room ends when the host leaves <span class="muted" id="ro-endin"></span></span></label>
       <p id="ro-err" class="err" role="alert" hidden></p>
       <div class="btns">
         <button type="button" id="ro-delete" class="danger">Delete</button>
@@ -873,14 +881,31 @@
       ro$('max').replaceChildren.apply(ro$('max'), opts);
       ro$('max').value = n;
     }
+    // without a host there is nobody to wait for
+    function roHosted() {
+      ['wait', 'end'].forEach(function (f) {
+        ro$(f).disabled = !ro$('host').value;
+        if (ro$(f).disabled) ro$(f).checked = false;
+      });
+    }
+    var roEnd = 30;          // a dropped call is back by then; another number can be in the file
+    function roHost(m) {
+      ro$('host').value = m.host_pin || '';
+      ro$('wait').checked = !!m.wait_for_host;
+      ro$('end').checked = m.end_after_host_s != null;
+      roEnd = m.end_after_host_s != null ? m.end_after_host_s : 30;
+      ro$('endin').textContent = roEnd ? '(' + roEnd + ' seconds later, in case the call dropped)' : '';
+      roHosted();
+    }
     document.addEventListener('click', function (e) {
       var b = e.target.closest('[data-room-edit]');
       if (!b) return;
       var turn = ++roTurn;
       roID = b.dataset.roomEdit;
       ro$('form').reset();
-      ['name', 'pin', 'listen'].forEach(function (f) { ro$(f).value = ''; });
+      ['name', 'pin', 'listen', 'host'].forEach(function (f) { ro$(f).value = ''; });
       roMax(10);
+      roHost({});
       roSay('');
       ro$('title').textContent = roID ? 'Room ' + b.dataset.title : 'New room';
       roName = b.dataset.title || '';
@@ -903,11 +928,20 @@
           ro$('pin').value = m.pin;
           ro$('listen').value = m.listen_pin || '';
           roMax(m.max_participants || 0);
+          roHost(m);
           ro$('save').disabled = false;
         })
         .catch(function (err) { if (turn === roTurn) roSay(err.message); });
     });
     ro$('new').addEventListener('click', function () { roSay(''); ro$('pin').value = roPIN(); });
+    ro$('hostnew').addEventListener('click', function () {
+      roSay('');
+      var first = !ro$('host').value;
+      ro$('host').value = roPIN();
+      roHosted();
+      if (first) ro$('wait').checked = ro$('end').checked = true;
+    });
+    ro$('host').addEventListener('input', roHosted);
     ro$('close').addEventListener('click', function () { ro.close(); });
     ro.addEventListener('close', function () { roTurn++; busy--; refresh(); });
     function roPost(url, body, button) {
@@ -929,7 +963,8 @@
     ro$('form').addEventListener('submit', function (e) {
       e.preventDefault();
       roPost('/api/room?room=' + encodeURIComponent(roID), JSON.stringify({
-        name: ro$('name').value, pin: ro$('pin').value, listen_pin: ro$('listen').value, max_participants: +ro$('max').value
+        name: ro$('name').value, pin: ro$('pin').value, listen_pin: ro$('listen').value, max_participants: +ro$('max').value,
+        host_pin: ro$('host').value, wait_for_host: ro$('wait').checked, end_after_host_s: ro$('end').checked ? roEnd : null
       }), ro$('save'));
     });
     ro$('delete').addEventListener('click', function () {
@@ -1798,7 +1833,7 @@
   {{range $rm := .Rooms}}
   <div class="room">
     <h3>
-      <span class="title">{{$.RoomTitle .Name}} <span class="muted small">{{len .Members}} in room · {{since .Since}}{{if $multi}} · node {{.Node}}{{end}}</span></span>
+      <span class="title">{{$.RoomTitle .Name}} <span class="muted small">{{len .Members}} in room · {{since .Since}}{{if $multi}} · node {{.Node}}{{end}}</span>{{if .Waiting}} <span class="tag warn">waiting for the host</span>{{end}}</span>
       <span class="r">
         {{if .Through}}
         <button data-invite="/api/room/invite?node={{q .Node}}&amp;room={{q .Name}}"
@@ -1817,6 +1852,7 @@
           {{if .Outgoing}}<span class="muted small">called via {{.Account}}</span>{{end}}
           {{if not .Outgoing}}{{with or .Called .Account}}<span class="muted small">via {{.}}</span>{{end}}{{end}}
           {{if eq .Role "listener"}}<span class="tag">listener</span>{{end}}
+          {{if eq .Role "host"}}<span class="tag acc">host</span>{{end}}
           {{if .Muted}}<span class="tag bad">muted</span>{{end}}
         </span>
         <span class="r">
@@ -1915,7 +1951,9 @@
     <h3><span class="title">{{.Title}}</span>
       {{if $split}}{{else if .In}}<span class="tag ok">{{.In}} in room</span>{{else}}<span class="tag">empty</span>{{end}}</h3>
     <div class="pins"><span><span class="mono">{{.PIN}}</span> <span class="muted small">PIN</span></span>
-      {{- with .ListenPIN}}<span><span class="mono">{{.}}</span> <span class="muted small">listen only</span></span>{{end}}</div>
+      {{- with .ListenPIN}}<span><span class="mono">{{.}}</span> <span class="muted small">listen only</span></span>{{end}}
+      {{- with .HostPIN}}<span><span class="mono">{{.}}</span> <span class="muted small">host</span></span>{{end}}</div>
+    {{if or .Waits .Ends}}<div class="muted small">{{if .Waits}}music until the host is there{{end}}{{if and .Waits .Ends}} · {{end}}{{if .Ends}}ends when the host leaves{{end}}</div>{{end}}
     {{with .Max}}<div class="muted small">at most {{.}} people{{if $split}} on each node{{end}}</div>{{end}}
     {{if $split}}
     <ul class="split">

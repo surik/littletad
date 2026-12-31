@@ -348,7 +348,7 @@ static pj_bool_t room_pin(tad_session_t *s)
 
     if (r == NULL)
         return PJ_FALSE;
-    st->listens = role == TAD_ROLE_LISTENER;
+    st->role = role;
     pj_ansi_strxcpy(st->room, r->id, sizeof(st->room));
     st->asking = PJ_FALSE;
     pjsua_cancel_timer(&st->timer);
@@ -531,10 +531,15 @@ static void room_of(tad_session_t *s, const sc_block_t *b, char *id, size_t size
         sc_expand(b->room, &lookup, s, id, size);
 }
 
+static tad_role_t role_of(tad_session_t *s, const sc_block_t *b)
+{
+    return b->by_pin ? ST(s)->role
+         : b->listener ? TAD_ROLE_LISTENER : TAD_ROLE_SPEAKER;
+}
+
 static void room_join_now(tad_session_t *s)
 {
     const sc_block_t *b = current(s);
-    pj_bool_t listens = b->by_pin ? ST(s)->listens : b->listener;
     char id[64];
 
     room_of(s, b, id, sizeof(id));
@@ -543,20 +548,24 @@ static void room_join_now(tad_session_t *s)
         end_call(s, PJSIP_SC_NOT_FOUND);
         return;
     }
-    if (room_join(s, id, listens ? TAD_ROLE_LISTENER : TAD_ROLE_SPEAKER,
-                  b->muted, b->max_participants) != 0)
+    if (room_join(s, id, role_of(s, b), b->muted, b->max_participants) != 0)
         room_full_at(s, b);
 }
 
-/* The announcement, then the room; a full one is not announced first. */
+/* The announcement, then the room; a full one is not announced first. Who
+ * will wait for the host is told so instead. */
 static void room_announce(tad_session_t *s)
 {
+    static const char *const wait[] = { "wait_host.wav" };
     const sc_block_t *b = current(s);
     char id[64];
 
     room_of(s, b, id, sizeof(id));
-    if (room_full(id))
+    if (room_full(id, role_of(s, b)))
         room_full_at(s, b);
+    else if (room_waits(id, role_of(s, b)) &&
+             tad_play_list(s, TAD_LEG_A, wait, 1, 0, tag_of(s, K_ANNOUNCE)) == 0)
+        return;
     else if (b->announce.count == 0 ||
              play(s, TAD_LEG_A, &b->announce, 0, K_ANNOUNCE) != 0)
         room_join_now(s);
@@ -626,7 +635,7 @@ static void enter(tad_session_t *s, int i)
         /* a room that is full refuses the call before it is answered */
         if (b->type == SC_ROOM && !b->by_pin) {
             sc_expand(b->room, &lookup, s, buf, sizeof(buf));
-            if (room_full(buf)) {
+            if (room_full(buf, role_of(s, b))) {
                 room_full_at(s, b);
                 return;
             }

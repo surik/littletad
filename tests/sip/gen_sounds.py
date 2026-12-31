@@ -23,3 +23,5 @@ def tone(name, freq):                           # 1 s
 tone("menu.wav", 440)
 os.makedirs(f"{out}/own", exist_ok=True)
 tone("own/menu.wav", 700)                       # a sounds directory of one's own
+tone("hold.wav", 1500)                          # who waits for the host hears it
+tone("wait_host.wav", 600)

@@ -548,6 +548,9 @@ type roomView struct {
 	Title     string `json:"name"`
 	PIN       string `json:"-"`
 	ListenPIN string `json:"-"`
+	HostPIN   string `json:"-"`
+	Waits     bool   `json:"wait_for_host,omitempty"`
+	Ends      bool   `json:"ends_after_host,omitempty"`
 	Max       int    `json:"max_participants,omitempty"`
 	In        int    `json:"participants"`
 	// a room is on one node: with two here, these are two conversations
@@ -581,7 +584,8 @@ func (s status) RoomNumber() bool {
 
 func (s *status) addRooms(f *config.File) {
 	for _, r := range f.Rooms {
-		v := roomView{ID: r.Room, Title: r.Title(), PIN: r.PIN, ListenPIN: r.ListenPIN, Max: r.Max}
+		v := roomView{ID: r.Room, Title: r.Title(), PIN: r.PIN, ListenPIN: r.ListenPIN, Max: r.Max,
+			HostPIN: r.HostPIN, Waits: r.WaitForHost, Ends: r.EndAfterHost != nil}
 		for _, w := range f.Ways(r.Room) {
 			n := v.on(w.Node)
 			n.Numbers = append(n.Numbers, config.Spaced(w.Number))

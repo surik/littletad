@@ -137,7 +137,9 @@ upload a file.
   Messages on the page. Gmail, GMX and iCloud need only your login there.
 - **Conference rooms**: "New room…" under Rooms gives a room a name and a PIN;
   one number does for all of them, if its scenario has a "Conference room" step.
-  "Copy invitation…" has what the others need. Behind a router, enter your real
+  "Copy invitation…" has what the others need. With a PIN of the host, the
+  others can wait with music until the host is there, and the room can end when
+  the host leaves. Behind a router, enter your real
   number in the account first ("Number people call").
 - **Calls out** ("Call a number…" on a room) are off until `dial_allow` (Nodes, "Config")
   allows numbers; every call costs what your provider
@@ -258,6 +260,7 @@ What is there to be copied is under [MIT-0](LICENSES/MIT-0.txt) instead: use
 and change it as you like, without naming anyone. That is
 
 - the Compose files in `deploy/`, with `caddy.sh`;
+- the hold music `demo/hold.wav`, with the script that makes it;
 - the example configurations and scenarios: the JSON files in `demo/`,
   `deploy/all-in-one/`, `apps/tad-node/examples/` and
   `apps/tad-control/internal/config/ready/`;

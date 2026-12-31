@@ -56,8 +56,6 @@ typedef struct {
 typedef struct tad_session tad_session_t;
 typedef struct tad_room tad_room_t;
 
-typedef enum { TAD_ROLE_SPEAKER, TAD_ROLE_LISTENER } tad_role_t;
-
 /* A session's place in a room (room.h); embedded in the session. */
 typedef struct tad_member {
     PJ_DECL_LIST_MEMBER(struct tad_member);

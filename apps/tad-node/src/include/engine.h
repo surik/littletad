@@ -41,7 +41,7 @@ typedef struct {
 
     pj_bool_t           asking;         /* room by PIN: for the PIN */
     char                room[64];       /* the room of the PIN */
-    pj_bool_t           listens;        /* it is one for listening only */
+    tad_role_t          role;           /* as what the PIN lets them in */
 
     enum { REC_GREETING, REC_BEEP, REC_ON } rec;        /* record block */
 

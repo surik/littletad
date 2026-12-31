@@ -16,7 +16,7 @@ ARG PROMPT_LANG=en
 RUN apt-get update \
  && apt-get install -y --no-install-recommends espeak-ng sox \
  && rm -rf /var/lib/apt/lists/*
-COPY demo/make-sounds.sh /make-sounds.sh
+COPY demo/make-sounds.sh demo/hold.wav /
 RUN ENGINE=espeak PROMPT_LANG="$PROMPT_LANG" bash /make-sounds.sh /out/sounds \
  && rm /out/sounds/.lang
 

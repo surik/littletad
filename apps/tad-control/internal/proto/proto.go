@@ -79,6 +79,7 @@ type LiveCall struct {
 	AnsweredAt int64  `json:"answered_at,omitempty"` // the same
 	Room       string `json:"room,omitempty"`
 	Role       string `json:"role,omitempty"`
+	Waiting    bool   `json:"waiting,omitempty"` // for the host of the room
 	Muted      bool   `json:"muted,omitempty"`
 	Block      string `json:"block,omitempty"`
 	BlockType  string `json:"block_type,omitempty"`
@@ -189,10 +190,11 @@ type CallEvent struct {
 	Reason       string `json:"reason,omitempty"`
 	Room         string `json:"room,omitempty"`
 	Participants int    `json:"participants,omitempty"`
-	Role         string `json:"role,omitempty"`  // call.joined: speaker or listener
-	Muted        *bool  `json:"muted,omitempty"` // call.joined
-	Block        string `json:"block,omitempty"` // call.block
-	Type         string `json:"type,omitempty"`  // call.block: the block's type
+	Role         string `json:"role,omitempty"`    // call.joined: speaker, listener or host
+	Waiting      bool   `json:"waiting,omitempty"` // call.joined: for the host
+	Muted        *bool  `json:"muted,omitempty"`   // call.joined
+	Block        string `json:"block,omitempty"`   // call.block
+	Type         string `json:"type,omitempty"`    // call.block: the block's type
 	CDR          *CDR   `json:"cdr,omitempty"`
 }
 
@@ -238,6 +240,10 @@ type Room struct {
 	PIN       string `json:"pin"`
 	ListenPIN string `json:"listen_pin,omitempty"`       // whoever has this one is not heard
 	Max       int    `json:"max_participants,omitempty"` // 0: what the node is set to
+
+	HostPIN      string `json:"host_pin,omitempty"`
+	WaitForHost  bool   `json:"wait_for_host,omitempty"`    // music until a host is there
+	EndAfterHost *int   `json:"end_after_host_s,omitempty"` // seconds; nil: it goes on without
 }
 
 // Title is the name of the room, or its id without one.

@@ -74,6 +74,7 @@ func liveCall(n *Node, l *proto.LiveCall) *Call {
 	c.st.Block, c.st.BlockType = l.Block, l.BlockType
 	if l.Room != "" {
 		c.st.Room, c.st.LastRoom, c.st.Role, c.st.Muted = l.Room, l.Room, l.Role, l.Muted
+		c.st.Waiting = l.Waiting
 		c.st.Joined = time.Now() // when it really did, the node does not say
 	}
 	return c

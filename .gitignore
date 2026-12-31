@@ -4,6 +4,7 @@ build*/
 tags
 compile_commands.json
 *.wav
+!/demo/hold.wav
 !apps/tad-node/examples/**/*.wav
 /demo/recordings/
 

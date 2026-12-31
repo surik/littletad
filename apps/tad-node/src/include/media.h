@@ -23,6 +23,9 @@
 
 struct tad_session;
 
+/* in a room (room.h) */
+typedef enum { TAD_ROLE_SPEAKER, TAD_ROLE_LISTENER, TAD_ROLE_HOST } tad_role_t;
+
 typedef enum { TAD_LEG_A = 0, TAD_LEG_B = 1, TAD_LEG_COUNT } tad_leg_t;
 
 typedef enum {

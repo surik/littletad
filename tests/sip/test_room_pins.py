@@ -3,10 +3,12 @@
 """Rooms set up beforehand (node.configure rooms, protocol.md 3.1) and the
 room block that asks for their PIN (scenario.md, room).
 """
+import math
 import time
 
 import pytest
 
+from lib import g711
 from lib.controlplane import account
 
 USER = "7301"
@@ -114,9 +116,116 @@ def test_bad_rooms_are_refused(pins):
         ([{"room": "a", "pin": "1357", "max_participants": 0}], "rooms[0].max_participants"),
         ([{"room": "a", "pin": "1357"}, {"room": "a", "pin": "2468"}], "rooms[1].room: duplicate"),
         ([{"room": "a", "pin": "1357"}, {"room": "b", "pin": "2468", "listen_pin": "13571"}], "rooms[1]: a PIN"),
+        ([{"room": "a", "pin": "1357", "host_pin": "13570"}], "rooms[0].host_pin"),
+        ([{"room": "a", "pin": "1357"}, {"room": "b", "pin": "2468", "host_pin": "13571"}], "rooms[1]: a PIN"),
+        ([{"room": "a", "pin": "1357", "wait_for_host": True}], "rooms[0].host_pin: missing"),
+        ([{"room": "a", "pin": "1357", "end_after_host_s": 5}], "rooms[0].host_pin: missing"),
+        ([{"room": "a", "pin": "1357", "host_pin": "2468", "end_after_host_s": 3601}], "rooms[0].end_after_host_s"),
+        ([{"room": "a", "pin": "1357", "host_pin": "2468", "wait_for_host": 1}], "rooms[0].wait_for_host"),
         ({"a": 1}, "rooms: a list"),
     ]:
         r = cp.command("node.configure", conf(rooms))
         assert r["kind"] == "error" and r["data"]["code"] == "bad_request", (rooms, r)
         assert where in r["data"]["message"], r
         assert "1357" not in r["data"]["message"]
+
+
+# --- a room with a host -----------------------------------------------------
+
+HOSTED = [{"room": "club", "pin": "4711", "listen_pin": "5822", "host_pin": "6933",
+           "wait_for_host": True, "max_participants": 2}]
+
+
+def enter(cp, ua, pin):
+    """A caller in the room of pin: (call, id, data of call.joined)."""
+    c, cid = caller(cp, ua)
+    dial(c, pin)
+    ev = cp.wait_event("call.joined", lambda m: m["call"] == cid, timeout=4)
+    assert ev, "not in the room"
+    return c, cid, ev["data"]
+
+
+def share(c, freq):
+    """How much of what c hears is a tone of freq: 0 to 1, 0 for silence."""
+    time.sleep(0.4)
+    t0 = time.monotonic()
+    time.sleep(0.6)
+    pcm = [s for t, _, p in list(c.rtp.received) if t >= t0 for s in g711.decode(p)]
+    power = sum(s * s for s in pcm) / max(len(pcm), 1)
+    if power < 100 * 100:
+        return 0.0
+    w = 2 * math.pi * freq / 8000
+    re = sum(s * math.cos(w * i) for i, s in enumerate(pcm)) / len(pcm)
+    im = sum(s * math.sin(w * i) for i, s in enumerate(pcm)) / len(pcm)
+    return 2 * (re * re + im * im) / power
+
+
+HOLD = 1500                             # hold.wav of gen_sounds.py
+
+
+def test_music_until_the_host_is_there(plane):
+    cp, _, ua = plane(conf(HOSTED, announce=["menu.wav"]))
+    a, ida, d = enter(cp, ua, "4711")
+    assert d["role"] == "speaker" and d["waiting"] is True, d
+    b, idb, d = enter(cp, ua, "5822")
+    assert d["role"] == "listener" and d["waiting"] is True, d
+    a.rtp.tone = 700
+    assert share(b, HOLD) > 0.8, "no music"
+    assert share(b, 700) < 0.05, "they hear each other already"
+    # the room is full, and the host gets in
+    h, idh, d = enter(cp, ua, "6933")
+    assert d["role"] == "host" and "waiting" not in d and d["participants"] == 3, d
+    a.rtp.tone, h.rtp.tone = None, 1000
+    assert share(b, HOLD) < 0.05, "still music"
+    assert share(a, 1000) > 0.8, "the host is not heard"
+    a.rtp.tone, h.rtp.tone = 700, None
+    assert share(h, 700) > 0.8 and share(b, 700) > 0.8
+    # it stays open without the host
+    h.hangup()
+    assert ended(cp, idh)
+    assert share(b, 700) > 0.8
+
+
+def test_those_who_wait_are_reported_when_it_opens(plane):
+    cp, _, ua = plane(conf(HOSTED))
+    _, ida, _ = enter(cp, ua, "4711")
+    c, _ = caller(cp, ua)
+    dial(c, "6933")
+    ev = cp.wait_event("call.joined", lambda m: m["call"] == ida, timeout=4)
+    assert ev and "waiting" not in ev["data"], ev
+
+
+def test_a_room_that_need_not_wait_any_more_opens(plane):
+    cp, _, ua = plane(conf(HOSTED))
+    a, _, _ = enter(cp, ua, "4711")
+    b, _, _ = enter(cp, ua, "4711")
+    a.rtp.tone = 700
+    assert share(b, HOLD) > 0.8
+    assert cp.command("node.configure", conf([{"room": "club", "pin": "4711"}]))["kind"] == "ack"
+    assert share(b, 700) > 0.8
+
+
+def test_the_room_ends_when_the_host_stays_away(plane):
+    """Not at once: a host whose call dropped may come back."""
+    cp, _, ua = plane(conf([{"room": "club", "pin": "4711", "host_pin": "6933", "end_after_host_s": 5}]))
+    a, ida, d = enter(cp, ua, "4711")
+    assert "waiting" not in d
+    h, _, _ = enter(cp, ua, "6933")
+    h.hangup()
+    h, _, _ = enter(cp, ua, "6933")
+    assert not cp.wait_event("call.left", lambda m: m["call"] == ida, timeout=6), "the host is back"
+    h.hangup()
+    t0 = time.monotonic()
+    ev = cp.wait_event("call.left", lambda m: m["call"] == ida, timeout=8)
+    assert ev and ev["data"]["reason"] == "closed", ev
+    assert time.monotonic() - t0 > 4
+    assert a.wait_request("BYE", timeout=3) is not None
+
+
+def test_nobody_is_hung_up_before_a_host_was_there(plane):
+    cp, _, ua = plane(conf([{"room": "club", "pin": "4711", "host_pin": "6933", "end_after_host_s": 0}]))
+    _, ida, _ = enter(cp, ua, "4711")
+    b, idb, _ = enter(cp, ua, "4711")
+    b.hangup()
+    assert ended(cp, idb)
+    assert not cp.wait_event("call.left", lambda m: m["call"] == ida, timeout=2)

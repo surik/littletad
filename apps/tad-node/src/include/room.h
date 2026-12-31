@@ -10,7 +10,7 @@
  * last member leaves (or it is closed). Members are sessions (their A
  * leg). Who hears whom is worked out from the members' roles:
  *
- *   - a speaker that is not muted is heard by every other member, by the
+ *   - a speaker or host that is not muted is heard by every other member, by the
  *     other members' own recorders and by the room's recorder;
  *   - a listener, or a muted speaker, hears the room but is not heard;
  *   - nobody hears themselves;
@@ -19,6 +19,12 @@
  * Rooms may be set up beforehand (rooms_configure): a room that is gets its
  * member limit from there, and callers find it by its PIN (room_by_pin). It
  * still exists only while somebody is in it.
+ *
+ * Such a room may have a host. With wait_for_host its members hear music and
+ * not each other until the first host is there; the room is open then, and
+ * stays so. With end_after_host_s it ends that long after the last host left,
+ * unless one comes back: a dropped call does not end the meeting. The member
+ * limit does not keep a host out.
  *
  * A member may join before its call has media; it is wired in when the
  * media comes up (room_member_media). Everything runs on pjsua's thread.
@@ -41,6 +47,12 @@ struct tad_room {
     unsigned            max;            /* member limit */
     unsigned            count;
     tad_member_t         members;        /* list head */
+    pj_bool_t           open;           /* not waiting for the host */
+    pj_timer_entry      ending;         /* the host left */
+
+    /* what they hear while they wait */
+    pjsua_player_id     hold;
+    pjsua_conf_port_id  hold_port;
 
     /* announcement */
     pjsua_player_id     player;
@@ -65,6 +77,9 @@ typedef struct {
     char        id[64];
     char        pin[ROOM_PIN_MAX + 1];
     char        listen_pin[ROOM_PIN_MAX + 1];   /* "": none */
+    char        host_pin[ROOM_PIN_MAX + 1];     /* "": none */
+    pj_bool_t   wait_for_host;
+    int         end_after_host;                 /* seconds; -1: it goes on */
     unsigned    max;                            /* 0: max_room_members */
 } tad_room_conf_t;
 
@@ -82,7 +97,8 @@ unsigned   room_count(void);
 void       room_foreach(void (*fn)(tad_room_t *r, void *arg), void *arg);
 
 /* The rooms set up beforehand from now on; takes list (malloc). Callers stay
- * in the rooms they are in; new limits are for those who come later. */
+ * in the rooms they are in; new limits are for those who come later. A room
+ * that no longer waits for a host is opened. */
 void       rooms_configure(tad_room_conf_t *list, unsigned count);
 
 /* The room a PIN is for, and as what it lets a caller in; NULL: none. No PIN
@@ -92,8 +108,17 @@ const tad_room_conf_t *room_by_pin(const char *pin, tad_role_t *role);
 /* The length of the longest PIN; 0: there are no rooms. */
 unsigned   room_pin_longest(void);
 
-/* Would a join to id be refused for being full? */
-pj_bool_t room_full(const char *id);
+/* Would a join to id as role be refused for being full? */
+pj_bool_t room_full(const char *id, tad_role_t role);
+
+/* Would somebody who joins id as role wait for the host? */
+pj_bool_t room_waits(const char *id, tad_role_t role);
+
+/* Is s in a room that waits for its host? */
+pj_bool_t room_waiting(const tad_session_t *s);
+
+/* "speaker", "listener" or "host" */
+const char *room_role_name(tad_role_t role);
 
 /* Put s into room id (created if need be, with limit max; 0 = the
  * configured max_room_members; a room set up beforehand has its own). A session in another room leaves it first.

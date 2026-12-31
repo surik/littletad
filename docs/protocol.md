@@ -325,6 +325,14 @@ the same configuration twice changes nothing.
   complete. `max_participants` (optional) wins over the one of a scenario or
   `call.join`. A change is for those who join later: nobody is taken out of
   a room. Errors do not show a PIN.
+  A room may have a host: `host_pin` (optional, as the others) lets a caller
+  in as one, also when the room is full. With `wait_for_host` (default false)
+  everybody else hears music, and not each other, until the first host is
+  there; then the room is open until it is empty. With `end_after_host_s`
+  (0–3600; absent: never) the room is closed and its members hung up that
+  long after the last host left, unless one comes back. Both need `host_pin`.
+  The music is `hold.wav`, and who has to wait hears `wait_host.wav` before,
+  in place of the block's `announce`: sound files like any other.
 - Passwords and PINs travel in clear text on the private network until TLS is on.
 
 The `ack` comes once the configuration is valid and applied; registrations
@@ -505,7 +513,7 @@ a virtual participant, see 6.3).
 
 | `op` | Target | `data` | Does |
 |---|---|---|---|
-| `call.join` | `call` | `room`, `role` (`speaker` default, or `listener`), `muted` (default false), `max_participants` (optional, set by the first join) | put the call into the room; stops its playback and tones |
+| `call.join` | `call` | `room`, `role` (`speaker` default, `listener` or `host`), `muted` (default false), `max_participants` (optional, set by the first join) | put the call into the room; stops its playback and tones |
 | `call.leave` | `call` | | take the call out of the room; the call stays |
 | `call.mute` | `call` | `muted` | mute or unmute a participant |
 | `room.play` | `room` | `files`, `tag` (optional) | play files into the room, everyone hears them (announcements) |
@@ -529,7 +537,7 @@ too.
 
 | Event | Target | `data` | When |
 |---|---|---|---|
-| `call.joined` | `call` | `room`, `participants`, `role` (`speaker` or `listener`), `muted` | the call is in the room; again with the new role and mute when a `call.join` to the same room changes them |
+| `call.joined` | `call` | `room`, `participants`, `role` (`speaker`, `listener` or `host`), `muted`, `waiting` (true, or absent) | the call is in the room; again with the new role and mute when a `call.join` to the same room changes them, and without `waiting` when the host is there |
 | `call.left` | `call` | `room`, `reason` (`hangup`, `left`, `closed`), `participants` | the call left the room |
 | `room.play_done` | `room` | `tag` | a room announcement finished |
 | `room.closed` | `room` | `created_at`, `max_participants` | the room is gone |

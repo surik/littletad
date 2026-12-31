@@ -77,23 +77,36 @@ void room_foreach(void (*fn)(tad_room_t *r, void *arg), void *arg)
 
 /* ---- rooms set up beforehand ------------------------------------------- */
 
-static unsigned limit(const char *id, unsigned max)
+static const tad_room_conf_t *conf_of(const char *id)
 {
     for (unsigned i = 0; i < rm.conf_count; i++)
         if (strcmp(rm.conf[i].id, id) == 0)
-            max = rm.conf[i].max;
+            return &rm.conf[i];
+    return NULL;
+}
+
+static unsigned limit(const char *id, unsigned max)
+{
+    const tad_room_conf_t *c = conf_of(id);
+
+    if (c)
+        max = c->max;
     return max ? PJ_MIN(max, ROOM_MAX_LIMIT) : settings()->room_size;
 }
+
+static void room_open(tad_room_t *r);
 
 void rooms_configure(tad_room_conf_t *list, unsigned count)
 {
     free(rm.conf);
     rm.conf = list;
     rm.conf_count = count;
-    for (unsigned i = 0; i < count; i++) {
-        tad_room_t *r = room_find(list[i].id);
-        if (r)
+    for (tad_room_t *r = rm.list.next; r != &rm.list; r = r->next) {
+        const tad_room_conf_t *c = conf_of(r->id);
+        if (c)
             r->max = limit(r->id, 0);
+        if (!r->open && (c == NULL || !c->wait_for_host))
+            room_open(r);
     }
 }
 
@@ -111,6 +124,10 @@ const tad_room_conf_t *room_by_pin(const char *pin, tad_role_t *role)
             *role = TAD_ROLE_LISTENER;
             return c;
         }
+        if (strcmp(c->host_pin, pin) == 0) {
+            *role = TAD_ROLE_HOST;
+            return c;
+        }
     }
     return NULL;
 }
@@ -122,14 +139,40 @@ unsigned room_pin_longest(void)
     for (unsigned i = 0; i < rm.conf_count; i++) {
         n = PJ_MAX(n, strlen(rm.conf[i].pin));
         n = PJ_MAX(n, strlen(rm.conf[i].listen_pin));
+        n = PJ_MAX(n, strlen(rm.conf[i].host_pin));
     }
     return (unsigned)n;
 }
 
-pj_bool_t room_full(const char *id)
+/* a host gets in where nobody else would: the others may be waiting */
+static pj_bool_t full(const tad_room_t *r, tad_role_t role)
+{
+    return r->count >= (role == TAD_ROLE_HOST ? ROOM_MAX_LIMIT : r->max);
+}
+
+pj_bool_t room_full(const char *id, tad_role_t role)
 {
     tad_room_t *r = room_find(id);
-    return r != NULL && r->count >= r->max;
+    return r != NULL && full(r, role);
+}
+
+pj_bool_t room_waits(const char *id, tad_role_t role)
+{
+    const tad_room_t *r = room_find(id);
+    const tad_room_conf_t *c = conf_of(id);
+
+    return role != TAD_ROLE_HOST && (r ? !r->open : c && c->wait_for_host);
+}
+
+pj_bool_t room_waiting(const tad_session_t *s)
+{
+    return s->member.room != NULL && !s->member.room->open;
+}
+
+const char *room_role_name(tad_role_t role)
+{
+    return role == TAD_ROLE_HOST ? "host" :
+           role == TAD_ROLE_LISTENER ? "listener" : "speaker";
 }
 
 /* ---- wiring ------------------------------------------------------------ */
@@ -141,7 +184,7 @@ static pjsua_conf_port_id port_of(const tad_member_t *m)
 
 static pj_bool_t heard(const tad_member_t *m)
 {
-    return m->role == TAD_ROLE_SPEAKER && !m->muted;
+    return m->role != TAD_ROLE_LISTENER && !m->muted && m->room->open;
 }
 
 static pjsua_conf_port_id rec_port(pjsua_recorder_id rec)
@@ -183,9 +226,79 @@ static void wire(tad_member_t *m, pj_bool_t present)
         flow(op, mrec, present && heard(o));
     }
     flow(mp, rec_port(r->recorder), speaks);
+    flow(r->hold_port, mp, present);
     if (r->player != PJSUA_INVALID_ID) {
         flow(r->player_port, mp, present);
         flow(r->player_port, mrec, present);
+    }
+}
+
+/* ---- waiting for the host ---------------------------------------------- */
+
+static void hold_start(tad_room_t *r)
+{
+    char path[256];
+    pj_str_t name;
+
+    if (tad_sound_path("hold.wav", path) != 0) {
+        PJ_LOG(2, (THIS_FILE, "room %s: no hold.wav, those who wait hear "
+                   "nothing", r->id));
+        return;
+    }
+    name = pj_str(path);
+    if (pjsua_player_create(&name, 0, &r->hold) != PJ_SUCCESS) {
+        PJ_LOG(2, (THIS_FILE, "room %s: cannot play %s", r->id, path));
+        r->hold = PJSUA_INVALID_ID;
+        return;
+    }
+    r->hold_port = pjsua_player_get_conf_port(r->hold);
+}
+
+static void hold_stop(tad_room_t *r)
+{
+    if (r->hold != PJSUA_INVALID_ID)
+        pjsua_player_destroy(r->hold);
+    r->hold = PJSUA_INVALID_ID;
+    r->hold_port = PJSUA_INVALID_ID;
+}
+
+/* The host left some time ago and is not back. */
+static void ending_fired(pj_timer_heap_t *th, pj_timer_entry *e)
+{
+    tad_room_t *r = e->user_data;
+    const tad_room_conf_t *c = conf_of(r->id);
+
+    PJ_UNUSED_ARG(th);
+    if (c == NULL || c->end_after_host < 0)
+        return;                         /* set up otherwise meanwhile */
+    PJ_LOG(3, (THIS_FILE, "room %s: the host is gone", r->id));
+    room_close(r, PJ_TRUE);
+}
+
+static unsigned hosts(const tad_room_t *r)
+{
+    unsigned n = 0;
+
+    for (const tad_member_t *m = r->members.next; m != &r->members; m = m->next)
+        n += m->role == TAD_ROLE_HOST;
+    return n;
+}
+
+/* Start or stop the clock that ends a room without its host; had_host: one
+ * has just left. */
+static void ending_check(tad_room_t *r, pj_bool_t had_host)
+{
+    const tad_room_conf_t *c = conf_of(r->id);
+
+    if (hosts(r) > 0) {
+        pjsua_cancel_timer(&r->ending);
+    } else if (had_host && r->count > 0 && c && c->end_after_host >= 0) {
+        pj_time_val delay = { c->end_after_host, 0 };
+
+        PJ_LOG(3, (THIS_FILE, "room %s: the host left, it ends in %d s",
+                   r->id, c->end_after_host));
+        pjsua_cancel_timer(&r->ending);
+        pjsua_schedule_timer(&r->ending, &delay);
     }
 }
 
@@ -199,7 +312,21 @@ static void emit_member(tad_session_t *s, tad_room_t *r, tad_event_type_t type,
     tad_emit(s, &ev);
 }
 
-static tad_room_t *room_create(const char *id, unsigned max)
+/* The wait is over: everybody hears everybody, and it is reported. */
+static void room_open(tad_room_t *r)
+{
+    if (r->open)
+        return;
+    PJ_LOG(3, (THIS_FILE, "room %s is open", r->id));
+    hold_stop(r);
+    r->open = PJ_TRUE;
+    for (tad_member_t *m = r->members.next; m != &r->members; m = m->next)
+        wire(m, PJ_TRUE);
+    for (tad_member_t *m = r->members.next; m != &r->members; m = m->next)
+        emit_member(m->session, r, TAD_EV_JOINED, TAD_LEFT_LEFT);
+}
+
+static tad_room_t *room_create(const char *id, tad_role_t role, unsigned max)
 {
     pj_pool_t *pool;
     tad_room_t *r;
@@ -216,6 +343,12 @@ static tad_room_t *room_create(const char *id, unsigned max)
     r->player = PJSUA_INVALID_ID;
     r->player_port = PJSUA_INVALID_ID;
     r->recorder = PJSUA_INVALID_ID;
+    r->hold = PJSUA_INVALID_ID;
+    r->hold_port = PJSUA_INVALID_ID;
+    pj_timer_entry_init(&r->ending, 0, r, &ending_fired);
+    r->open = !room_waits(id, role);
+    if (!r->open)
+        hold_start(r);
     pj_list_init(&r->members);
     pj_hash_set_np(rm.by_id, r->id, PJ_HASH_KEY_STRING, 0, r->hentry, r);
     pj_list_push_back(&rm.list, r);
@@ -228,6 +361,8 @@ static void play_stop(tad_room_t *r);
 
 static void room_destroy(tad_room_t *r)
 {
+    pjsua_cancel_timer(&r->ending);
+    hold_stop(r);
     play_stop(r);
     room_record_stop(r);
     PJ_LOG(3, (THIS_FILE, "room %s closed", r->id));
@@ -247,22 +382,31 @@ int room_join(tad_session_t *s, const char *id, tad_role_t role,
 
     if (m->room && m->room == r) {
         /* already there: only the role and mute change */
+        pj_bool_t was_host = m->role == TAD_ROLE_HOST;
+
         wire(m, PJ_FALSE);
         m->role = role;
         m->muted = muted;
+        ending_check(r, was_host);
+        if (role == TAD_ROLE_HOST && !r->open) {
+            room_open(r);               /* reports this one, too */
+            return 0;
+        }
         wire(m, PJ_TRUE);
         emit_member(s, r, TAD_EV_JOINED, TAD_LEFT_LEFT);
         return 0;
     }
-    if (r && r->count >= r->max) {
+    if (r && full(r, role)) {
         PJ_LOG(2, (THIS_FILE, "%s: room %s is full (%u)", s->uuid, id, r->max));
         return -1;
     }
     if (m->room)
         room_leave(s, TAD_LEFT_LEFT);
-    if (r == NULL && (r = room_create(id, max)) == NULL)
+    if (r == NULL && (r = room_create(id, role, max)) == NULL)
         return -1;
 
+    if (role == TAD_ROLE_HOST)
+        room_open(r);                   /* for those who are there */
     m->session = s;
     m->room = r;
     m->role = role;
@@ -270,9 +414,10 @@ int room_join(tad_session_t *s, const char *id, tad_role_t role,
     pj_list_push_back(&r->members, m);
     r->count++;
     wire(m, PJ_TRUE);
-    PJ_LOG(3, (THIS_FILE, "%s joined room %s as %s%s (%u/%u)", s->uuid, r->id,
-               role == TAD_ROLE_LISTENER ? "listener" : "speaker",
-               muted ? ", muted" : "", r->count, r->max));
+    ending_check(r, PJ_FALSE);
+    PJ_LOG(3, (THIS_FILE, "%s joined room %s as %s%s (%u/%u)%s", s->uuid, r->id,
+               room_role_name(role), muted ? ", muted" : "", r->count, r->max,
+               r->open ? "" : ", waits for the host"));
     emit_member(s, r, TAD_EV_JOINED, TAD_LEFT_LEFT);
     return 0;
 }
@@ -292,6 +437,8 @@ void room_leave(tad_session_t *s, tad_left_t why)
     emit_member(s, r, TAD_EV_LEFT, why);
     if (r->count == 0)
         room_destroy(r);
+    else
+        ending_check(r, m->role == TAD_ROLE_HOST);
 }
 
 int room_mute(tad_session_t *s, pj_bool_t muted)
@@ -316,7 +463,7 @@ unsigned room_peers(tad_session_t *s, pjsua_call_id *calls, unsigned max)
     tad_room_t *r = s->member.room;
     unsigned n = 0;
 
-    if (r == NULL)
+    if (r == NULL || !r->open)
         return 0;
     for (tad_member_t *o = r->members.next; o != &r->members && n < max;
          o = o->next)

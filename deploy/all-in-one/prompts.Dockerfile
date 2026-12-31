@@ -14,7 +14,7 @@ FROM ${PIPER_IMAGE} AS sounds
 RUN apt-get update -qq \
  && apt-get install -y -qq --no-install-recommends sox >/dev/null \
  && rm -rf /var/lib/apt/lists/*
-COPY demo/make-sounds.sh /make-sounds.sh
+COPY demo/make-sounds.sh demo/hold.wav /
 ENV ENGINE=piper PIPER_VOICES=/usr/share/littletad/voices
 RUN for lang in en de ru; do \
       PROMPT_LANG="$lang" bash /make-sounds.sh "/prompts/$lang" && rm "/prompts/$lang/.lang" || exit 1; \

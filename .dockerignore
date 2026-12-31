@@ -7,3 +7,4 @@
 deploy/all-in-one/local
 !demo/*.json
 !demo/make-sounds.sh
+!demo/hold.wav

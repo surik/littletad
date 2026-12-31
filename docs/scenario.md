@@ -141,6 +141,10 @@ one scenario do for all of them. A node without them takes no PIN for right.
 | `attempts` | 3 | as in `menu` |
 | `muted`, `announce`, `full` | | as above |
 
+If the room waits for its host, the caller hears `wait_host.wav` instead of
+`announce`, then music (`hold.wav`) until the host is there. Your own sounds of
+these names replace them.
+
 A right PIN is taken at once. A wrong one is told when it is as long as the
 longest PIN, at `#`, or after a pause of 2.5 s. The PIN is not kept in a
 variable and not reported in events.

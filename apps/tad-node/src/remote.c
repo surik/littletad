@@ -501,9 +501,10 @@ static void report(rcall_t *rc, const tad_event_t *ev)
         m = event_new("call.joined", "call", rc->uuid, &d);
         cJSON_AddStringToObject(d, "room", ev->room);
         cJSON_AddNumberToObject(d, "participants", ev->participants);
-        cJSON_AddStringToObject(d, "role", rc->call->member.role == TAD_ROLE_LISTENER
-                                           ? "listener" : "speaker");
+        cJSON_AddStringToObject(d, "role", room_role_name(rc->call->member.role));
         cJSON_AddBoolToObject(d, "muted", rc->call->member.muted);
+        if (room_waiting(rc->call))
+            cJSON_AddTrueToObject(d, "waiting");
         send_event(m, PJ_FALSE);
         break;
     case TAD_EV_LEFT:
@@ -806,13 +807,15 @@ static void cmd_join(const cmd_t *c)
         r = TAD_ROLE_SPEAKER;
     else if (strcmp(role, "listener") == 0)
         r = TAD_ROLE_LISTENER;
+    else if (strcmp(role, "host") == 0)
+        r = TAD_ROLE_HOST;
     else
-        FAIL("bad_request", "role must be speaker or listener");
+        FAIL("bad_request", "role must be speaker, listener or host");
     if (max < 0)
         FAIL("bad_request", "max_participants must be positive");
     if (!session_leg_up(rc->call, TAD_LEG_A))
         FAIL("invalid_state", "the call is not up");
-    if (room_full(room))
+    if (room_full(room, r))
         FAIL("busy", "the room is full");
     tad_play_stop(rc->call, TAD_LEG_A);
     tad_tone_stop(rc->call);
@@ -1269,6 +1272,19 @@ static pj_bool_t pins_clash(const char *a, const char *b)
     return n > 0 && strncmp(a, b, n) == 0;
 }
 
+/* Does a PIN of one room begin with a PIN of the other? */
+static pj_bool_t rooms_clash(const tad_room_conf_t *a, const tad_room_conf_t *b)
+{
+    const char *p[] = { a->pin, a->listen_pin, a->host_pin };
+    const char *q[] = { b->pin, b->listen_pin, b->host_pin };
+
+    for (unsigned i = 0; i < PJ_ARRAY_SIZE(p); i++)
+        for (unsigned j = 0; j < PJ_ARRAY_SIZE(q); j++)
+            if (pins_clash(p[i], q[j]))
+                return PJ_TRUE;
+    return PJ_FALSE;
+}
+
 /* The rooms callers find by PIN. No PIN may begin with another: the node
  * takes one as soon as it is complete. */
 static int parse_rooms(perr_t *e, const cJSON *list, tad_room_conf_t **out,
@@ -1296,8 +1312,25 @@ static int parse_rooms(perr_t *e, const cJSON *list, tad_room_conf_t **out,
                            "most %d", i, (int)sizeof(r->id) - 1);
         strcpy(r->id, v->valuestring);
         if (parse_pin(e, o, i, "pin", PJ_TRUE, r->pin) != 0 ||
-            parse_pin(e, o, i, "listen_pin", PJ_FALSE, r->listen_pin) != 0)
+            parse_pin(e, o, i, "listen_pin", PJ_FALSE, r->listen_pin) != 0 ||
+            parse_pin(e, o, i, "host_pin", PJ_FALSE, r->host_pin) != 0)
             return -1;
+        v = cJSON_GetObjectItemCaseSensitive(o, "wait_for_host");
+        if (v && !cJSON_IsNull(v) && !cJSON_IsBool(v))
+            return cfg_bad(e, "rooms[%u].wait_for_host: true or false", i);
+        r->wait_for_host = cJSON_IsTrue(v);
+        v = cJSON_GetObjectItemCaseSensitive(o, "end_after_host_s");
+        r->end_after_host = -1;
+        if (v && !cJSON_IsNull(v)) {
+            if (!cJSON_IsNumber(v) || v->valuedouble != v->valueint ||
+                v->valueint < 0 || v->valueint > 3600)
+                return cfg_bad(e, "rooms[%u].end_after_host_s: a whole number "
+                               "0..3600", i);
+            r->end_after_host = v->valueint;
+        }
+        if (r->host_pin[0] == '\0' && (r->wait_for_host || r->end_after_host >= 0))
+            return cfg_bad(e, "rooms[%u].host_pin: missing, nobody could be "
+                           "the host", i);
         v = cJSON_GetObjectItemCaseSensitive(o, "max_participants");
         if (v && !cJSON_IsNull(v)) {
             if (!cJSON_IsNumber(v) || v->valuedouble != v->valueint ||
@@ -1309,13 +1342,15 @@ static int parse_rooms(perr_t *e, const cJSON *list, tad_room_conf_t **out,
         if (pins_clash(r->pin, r->listen_pin))
             return cfg_bad(e, "rooms[%u].listen_pin: one PIN of the room "
                            "begins with the other", i);
+        if (pins_clash(r->pin, r->host_pin) ||
+            pins_clash(r->listen_pin, r->host_pin))
+            return cfg_bad(e, "rooms[%u].host_pin: one PIN of the room "
+                           "begins with the other", i);
         for (unsigned j = 0; j < i; j++) {
             const tad_room_conf_t *q = &(*out)[j];
             if (strcmp(q->id, r->id) == 0)
                 return cfg_bad(e, "rooms[%u].room: duplicate", i);
-            if (pins_clash(q->pin, r->pin) || pins_clash(q->pin, r->listen_pin) ||
-                pins_clash(q->listen_pin, r->pin) ||
-                pins_clash(q->listen_pin, r->listen_pin))
+            if (rooms_clash(q, r))
                 return cfg_bad(e, "rooms[%u]: a PIN begins with one of "
                                "rooms[%u], or that with it", i, j);
         }
@@ -1612,9 +1647,10 @@ static int hello_call(tad_session_t *s, void *arg)
                                 (double)s->leg[TAD_LEG_A].answered_ms);
     if (rc->room[0]) {
         cJSON_AddStringToObject(c, "room", rc->room);
-        cJSON_AddStringToObject(c, "role", s->member.role == TAD_ROLE_LISTENER
-                                           ? "listener" : "speaker");
+        cJSON_AddStringToObject(c, "role", room_role_name(s->member.role));
         cJSON_AddBoolToObject(c, "muted", s->member.muted);
+        if (room_waiting(s))
+            cJSON_AddTrueToObject(c, "waiting");
     }
     if (rc->block[0]) {
         cJSON_AddStringToObject(c, "block", rc->block);

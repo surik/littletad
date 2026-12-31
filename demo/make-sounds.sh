@@ -65,6 +65,7 @@ en)
   prompt enter_pin 3 "Enter the conference PIN."
   prompt pin_wrong 0 "Wrong PIN."
   prompt joined    0 "You are in the conference."
+  prompt wait_host 0 "The host is not here yet. Please hold the line."
   prompt room_full 0 "The conference is full. Goodbye."
   prompt greeting  0 "Hello. Nobody can take your call right now. Please leave a message after the tone, and hang up or press the hash key when you are done."
   prompt thanks    0 "Thank you. Your message has been saved. Goodbye."
@@ -84,6 +85,7 @@ de)
   prompt enter_pin 3 "Bitte geben Sie die Konferenz-PIN ein."
   prompt pin_wrong 0 "Falsche PIN."
   prompt joined    0 "Sie sind jetzt in der Konferenz."
+  prompt wait_host 0 "Der Gastgeber ist noch nicht da. Bitte bleiben Sie am Apparat."
   prompt room_full 0 "Die Konferenz ist voll. Auf Wiederhören."
   prompt greeting  0 "Guten Tag. Im Moment kann niemand Ihren Anruf annehmen. Bitte sprechen Sie nach dem Ton, und legen Sie danach auf oder drücken Sie die Rautetaste."
   prompt thanks    0 "Vielen Dank. Ihre Nachricht wurde gespeichert. Auf Wiederhören."
@@ -103,6 +105,7 @@ ru)
   prompt enter_pin 3 "Введите пин-код конференции."
   prompt pin_wrong 0 "Неверный пин-код."
   prompt joined    0 "Вы в конференции."
+  prompt wait_host 0 "Ведущий ещё не подключился. Пожалуйста, подождите."
   prompt room_full 0 "В конференции нет свободных мест. До свидания."
   prompt greeting  0 "Здравствуйте. Сейчас никто не может ответить на ваш звонок. Оставьте сообщение после сигнала, затем положите трубку или нажмите решётку."
   prompt thanks    0 "Спасибо. Ваше сообщение сохранено. До свидания."
@@ -110,5 +113,7 @@ ru)
   prompt bot       2 "Говорит тестовый участник конференции. Раз, два, три, четыре, пять."
   ;;
 esac
+# the music for those who wait for the host (make-hold.py)
+cp "$(cd "$(dirname "$0")" && pwd)/hold.wav" "$out/hold.wav"
 echo "$lang" > "$out/.lang"
 echo "prompts in $out ($lang, $engine)"

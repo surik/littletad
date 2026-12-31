@@ -809,7 +809,8 @@ func TestRooms(t *testing.T) {
 		mux.ServeHTTP(w, r)
 		return w
 	}
-	const form = `{"name":"Family","pin":"482915","listen_pin":"","max_participants":10}`
+	const form = `{"name":"Family","pin":"482915","listen_pin":"","max_participants":10,` +
+		`"host_pin":"661177","wait_for_host":true,"end_after_host_s":30}`
 	no = errNoPassword
 	for _, path := range []string{"/api/room", "/api/room/delete?room=family"} {
 		if w := do("POST", path, form); w.Code != 409 {
@@ -848,13 +849,14 @@ func TestRooms(t *testing.T) {
 
 	s := status{}
 	s.Recent = []node.EndedCall{{ID: "C1", LastRoom: id, Ended: time.Now()}}
-	s.Rooms = []node.Room{{Name: id, Node: "n", Members: []node.CallStatus{{ID: "C2"}}}}
+	s.Rooms = []node.Room{{Name: id, Node: "n", Members: []node.CallStatus{{ID: "C2", Role: "speaker", Waiting: true}}}}
 	s.addRooms(store.File())
 	var b strings.Builder
 	if err := statusPage.ExecuteTemplate(&b, "content", s); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"482915", "<td>Family</td>", "1 in room", `data-roomid="` + id + `"`, `data-confirm="End room Family?`} {
+	for _, want := range []string{"482915", "<td>Family</td>", "1 in room", `data-roomid="` + id + `"`, "661177",
+		"music until the host is there · ends when the host leaves", "waiting for the host</span>", `data-confirm="End room Family?`} {
 		if !strings.Contains(b.String(), want) {
 			t.Errorf("the page lacks %q", want)
 		}

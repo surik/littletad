@@ -6,6 +6,7 @@ package node
 import (
 	"log/slog"
 	"path"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -20,7 +21,8 @@ type callState struct {
 	Room        string
 	LastRoom    string // the last room the call was in, kept after it left
 	Joined      time.Time
-	Role        string // in a room: speaker or listener ("" if the node did not say)
+	Waiting     bool   // in a room: for the host
+	Role        string // in a room: speaker, listener or host ("" if the node did not say)
 	Muted       bool
 	Playing     []string
 	PlayTag     string
@@ -72,12 +74,12 @@ func (c *Call) observe(name string, d *proto.CallEvent) {
 				s.Joined = time.Now()
 			}
 			s.Room, s.LastRoom, s.Playing, s.Tone = d.Room, d.Room, nil, ""
-			s.Role = d.Role
+			s.Role, s.Waiting = d.Role, d.Waiting
 			if d.Muted != nil {
 				s.Muted = *d.Muted
 			}
 		case "call.left":
-			s.Room, s.Role, s.Muted = "", "", false
+			s.Room, s.Role, s.Muted, s.Waiting = "", "", false, false
 		case "call.dial_answered":
 			s.Bridged = true
 		case "call.dial_ended":
@@ -143,7 +145,8 @@ type CallStatus struct {
 	State    string // calling (Outgoing), ringing, answered, in room, dialing, bridged, transferred
 	Room     string
 	Joined   time.Time
-	Role     string // in a room: speaker or listener
+	Role     string // in a room: speaker, listener or host
+	Waiting  bool   // in a room: for the host
 	Muted    bool   // in a room
 	Driver   string // "node" or "control_plane"
 	Now      string // the scenario block, or what the caller hears
@@ -181,6 +184,11 @@ type EndedCall struct {
 	NoMessage string // recorded, but nothing kept: silence, short
 }
 
+// Waiting is whether they hear music and not each other: no host is there yet.
+func (r Room) Waiting() bool {
+	return slices.ContainsFunc(r.Members, func(c CallStatus) bool { return c.Waiting })
+}
+
 const recentMax = 20
 
 func (c *Call) status(node string) CallStatus {
@@ -189,7 +197,7 @@ func (c *Call) status(node string) CallStatus {
 		ID: c.ID, Node: node, Account: c.Incoming.Account, From: c.Incoming.From,
 		Line: c.Incoming.Line, Called: c.Incoming.Called,
 		Remote: c.Incoming.Remote, Started: c.Started, Answered: st.Answered,
-		Room: st.Room, Joined: st.Joined, Role: st.Role, Muted: st.Muted,
+		Room: st.Room, Joined: st.Joined, Role: st.Role, Muted: st.Muted, Waiting: st.Waiting,
 		Digits: st.Digits, Driver: c.Incoming.Driver,
 	}
 	if c.Invited != nil {

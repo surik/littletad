@@ -33,6 +33,7 @@ func TestRooms(t *testing.T) {
 	if o := s.Rooms()[1]; o.Room == fam.Room {
 		t.Errorf("two rooms %s", o.Room)
 	}
+	long := 3601
 	for _, c := range []struct {
 		id   string
 		r    proto.Room
@@ -46,7 +47,13 @@ func TestRooms(t *testing.T) {
 		{"", proto.Room{Name: "x", PIN: "5571", ListenPIN: "55a1"}, "4 to 8"},
 		{"", proto.Room{Name: "x", PIN: "4444"}, "easy"},
 		{"", proto.Room{Name: "x", PIN: "5571", ListenPIN: "8765"}, "easy"},
-		{"", proto.Room{Name: "x", PIN: "5571", ListenPIN: "55712"}, "two PINs"},
+		{"", proto.Room{Name: "x", PIN: "5571", ListenPIN: "55712"}, "none may begin"},
+		{"", proto.Room{Name: "x", PIN: "5571", HostPIN: "55712"}, "none may begin"},
+		{"", proto.Room{Name: "x", PIN: "5571", HostPIN: "1234"}, "easy"},
+		{"", proto.Room{Name: "x", PIN: "5571", HostPIN: "4829"}, "PIN of Family call"},
+		{"", proto.Room{Name: "x", PIN: "5571", WaitForHost: true}, "give the host a PIN"},
+		{"", proto.Room{Name: "x", PIN: "5571", EndAfterHost: new(int)}, "give the host a PIN"},
+		{"", proto.Room{Name: "x", PIN: "5571", HostPIN: "6682", EndAfterHost: &long}, "3600"},
 		{"", proto.Room{Name: "x", PIN: "4829"}, "PIN of Family call"},
 		{"", proto.Room{Name: "x", PIN: "5571", ListenPIN: "90473388"}, "PIN of Family call"},
 		{"", proto.Room{Name: "x", PIN: "5571", Max: -1}, "people"},
@@ -134,6 +141,13 @@ func TestInvitation(t *testing.T) {
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("got %q\nwant %q", got, want)
+	}
+	// the invitation is for everybody, the PIN of the host is not
+	fam.HostPIN, fam.WaitForHost = "661177", true
+	for _, w := range f.Ways("family") {
+		if text := w.Text(fam); strings.Contains(text, "661177") || !strings.Contains(text, "music until the host") {
+			t.Errorf("with a host: %q", text)
+		}
 	}
 	// behind a router: what people call, not what the account answers
 	f.Nodes["b"].Accounts[1].PublicNumber = "030 12345680"

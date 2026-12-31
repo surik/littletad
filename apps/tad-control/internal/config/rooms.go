@@ -30,12 +30,17 @@ func checkRooms(rooms []proto.Room) error {
 			return fmt.Errorf("room %q: letters, digits, _ - and . only, 63 at most", r.Room)
 		case utf8.RuneCountInString(r.Name) > 40 || strings.ContainsFunc(r.Name, unicode.IsControl):
 			return fmt.Errorf("room %s: the name has 40 characters at most, on one line", r.Room)
-		case !pinForm.MatchString(r.PIN), r.ListenPIN != "" && !pinForm.MatchString(r.ListenPIN):
+		case !pinForm.MatchString(r.PIN), r.ListenPIN != "" && !pinForm.MatchString(r.ListenPIN),
+			r.HostPIN != "" && !pinForm.MatchString(r.HostPIN):
 			return fmt.Errorf("%s: a PIN is 4 to 8 digits", name)
 		case r.Max < 0 || r.Max > maxRoom:
 			return fmt.Errorf("%s: 1 to %d people", name, maxRoom)
-		case clash(r.PIN, r.ListenPIN):
-			return fmt.Errorf("%s: its two PINs must differ, and none may begin with the other", name)
+		case clash(r.PIN, r.ListenPIN), clash(r.PIN, r.HostPIN), clash(r.ListenPIN, r.HostPIN):
+			return fmt.Errorf("%s: its PINs must differ, and none may begin with another", name)
+		case r.HostPIN == "" && (r.WaitForHost || r.EndAfterHost != nil):
+			return fmt.Errorf("%s: give the host a PIN", name)
+		case r.EndAfterHost != nil && (*r.EndAfterHost < 0 || *r.EndAfterHost > 3600):
+			return fmt.Errorf("%s: end_after_host_s is 0 to 3600", name)
 		}
 		for _, o := range rooms[:i] {
 			if o.Room == r.Room {
@@ -44,8 +49,8 @@ func checkRooms(rooms []proto.Room) error {
 			if strings.EqualFold(o.Title(), name) {
 				return fmt.Errorf("there is a room %s already", o.Title())
 			}
-			for _, p := range []string{o.PIN, o.ListenPIN} {
-				if clash(p, r.PIN) || clash(p, r.ListenPIN) {
+			for _, p := range []string{o.PIN, o.ListenPIN, o.HostPIN} {
+				if clash(p, r.PIN) || clash(p, r.ListenPIN) || clash(p, r.HostPIN) {
 					return fmt.Errorf("too close to a PIN of %s: none may begin with another", o.Title())
 				}
 			}
@@ -85,6 +90,7 @@ func (s *Store) Room(id string) (proto.Room, error) {
 // first name and stays when the name changes: scenarios have it.
 func (s *Store) SetRoom(id string, r proto.Room) (*Change, error) {
 	r.Name, r.PIN, r.ListenPIN = strings.TrimSpace(r.Name), strings.TrimSpace(r.PIN), strings.TrimSpace(r.ListenPIN)
+	r.HostPIN = strings.TrimSpace(r.HostPIN)
 	return s.changeFile(func(f *File) error {
 		if r.Name == "" {
 			return errors.New("give the room a name")
@@ -103,8 +109,8 @@ func (s *Store) SetRoom(id string, r proto.Room) (*Change, error) {
 			f.Rooms[at] = r
 		}
 		// what the file has already is no reason to refuse another name
-		for _, p := range []string{r.PIN, r.ListenPIN} {
-			if pinForm.MatchString(p) && p != was.PIN && p != was.ListenPIN && easy(p) {
+		for _, p := range []string{r.PIN, r.ListenPIN, r.HostPIN} {
+			if pinForm.MatchString(p) && p != was.PIN && p != was.ListenPIN && p != was.HostPIN && easy(p) {
 				return errors.New("this PIN is too easy to guess")
 			}
 		}
@@ -286,6 +292,10 @@ func (f *File) Ways(room string) []Way {
 func (w Way) Text(r proto.Room) string {
 	var b strings.Builder
 	tap := w.Number
+	wait := ""
+	if r.WaitForHost { // the PIN of the host is not for everybody
+		wait = "\nYou hear music until the host is there.\n"
+	}
 	fmt.Fprintf(&b, "%s\n%s", r.Title(), Spaced(w.Number))
 	for _, k := range w.Keys {
 		fmt.Fprintf(&b, ", then press %s", k)
@@ -295,13 +305,13 @@ func (w Way) Text(r proto.Room) string {
 		if len(w.Keys) > 0 {
 			fmt.Fprintf(&b, "\n\nOne tap: %s", tap)
 		}
-		return b.String() + "\n"
+		return b.String() + "\n" + wait
 	}
 	fmt.Fprintf(&b, ", PIN %s\n\nOne tap: %s,,%s\n", r.PIN, tap, r.PIN)
 	if r.ListenPIN != "" {
 		fmt.Fprintf(&b, "\nOnly to listen: PIN %s\n", r.ListenPIN)
 	}
-	return b.String()
+	return b.String() + wait
 }
 
 // Spaced sets the country code apart: +49 3012345678. Where the area code
