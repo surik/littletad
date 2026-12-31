@@ -86,6 +86,17 @@ def test_wrong_pins_open_nothing(pins):
     assert joined(cp, idb) == ("family", "speaker")
 
 
+def test_a_number_can_take_the_pins_of_some_rooms_only(plane):
+    c = conf()
+    c["accounts"][0]["scenario"]["blocks"]["pin"]["rooms"] = ["club"]
+    cp, _, ua = plane(c)
+    a, ida = caller(cp, ua)
+    dial(a, "9047#")
+    assert not joined(cp, ida, timeout=2), "the PIN of another room"
+    dial(a, "73016488")
+    assert joined(cp, ida) == ("club", "speaker")
+
+
 def test_rooms_change_while_in_use(pins):
     """The new PIN and limit are for those who come later; who is in a room
     stays; without rooms no PIN is right."""
@@ -222,6 +233,18 @@ def test_the_room_ends_when_the_host_stays_away(plane):
     assert a.wait_request("BYE", timeout=3) is not None
 
 
+def test_two_hosts_and_the_last_one_ends_the_room(plane):
+    cp, _, ua = plane(conf([{"room": "club", "pin": "4711", "host_pin": "6933", "end_after_host_s": 1}]))
+    _, ida, _ = enter(cp, ua, "4711")
+    h1, _, d1 = enter(cp, ua, "6933")
+    h2, _, d2 = enter(cp, ua, "6933")
+    assert d1["role"] == d2["role"] == "host"
+    h1.hangup()
+    assert not cp.wait_event("call.left", lambda m: m["call"] == ida, timeout=3), "one host is still there"
+    h2.hangup()
+    assert cp.wait_event("call.left", lambda m: m["call"] == ida, timeout=4)
+
+
 def test_nobody_is_hung_up_before_a_host_was_there(plane):
     cp, _, ua = plane(conf([{"room": "club", "pin": "4711", "host_pin": "6933", "end_after_host_s": 0}]))
     _, ida, _ = enter(cp, ua, "4711")
@@ -229,3 +252,24 @@ def test_nobody_is_hung_up_before_a_host_was_there(plane):
     b.hangup()
     assert ended(cp, idb)
     assert not cp.wait_event("call.left", lambda m: m["call"] == ida, timeout=2)
+
+
+@pytest.mark.parametrize("when", ["in the room", "during the announcement"])
+def test_the_pin_of_the_host_in_a_room_nobody_asks_a_pin_for(plane, when):
+    """The number leads straight to the room; so does the PIN typed there."""
+    c = conf(HOSTED)
+    c["accounts"] = [account("r", USER, scenario={"format": 1, "start": "r", "blocks": {
+        "r": {"type": "room", "room": "club"}}})]
+    cp, node, ua = plane(c)
+    a, ida = caller(cp, ua)
+    assert cp.wait_event("call.joined", lambda m: m["call"] == ida, timeout=5)
+    h, idh = caller(cp, ua)
+    if when == "in the room":
+        assert cp.wait_event("call.joined", lambda m: m["call"] == idh, timeout=5)
+        dial(h, "12")                   # a slip first
+    dial(h, "6933")
+    ev = cp.wait_event("call.joined", lambda m: m["call"] == idh and m["data"]["role"] == "host", timeout=5)
+    assert ev and "waiting" not in ev["data"], ev
+    h.rtp.tone = 1000
+    assert share(a, 1000) > 0.8, "the host is not heard"
+    assert "digit" not in node.logs(), "a PIN in the log"

@@ -31,7 +31,8 @@
 
   // a room is the one of the PIN, or always the same: what each has of its own
   const byPIN = () => ({by_pin: true, prompt: {files: ['enter_pin.wav']}, invalid: {files: ['pin_wrong.wav']}, attempts: 3, exhausted: end()});
-  const PIN_ONLY = ['by_pin', 'prompt', 'invalid', 'attempts', 'exhausted', 'silence'], ONE_ONLY = ['room', 'role', 'max_participants'];
+  const PIN_ONLY = ['by_pin', 'rooms', 'prompt', 'invalid', 'attempts', 'exhausted', 'silence'], OPEN_ONLY = ['room', 'role', 'max_participants'];
+  const how = b => !b.by_pin ? 'open' : b.rooms ? 'some' : 'any';      // which room a step leads to
   const rooms = () => [...app.querySelectorAll('[data-roomid]')].map(r => [r.dataset.roomid, r.dataset.title]);
   const roomName = id => rooms().find(r => r[0] === id)?.[1] || id;
 
@@ -58,7 +59,7 @@
       ['play_to_callee', 'files', 'Tells them first', {more: 1}]],
     hours: [['week', 'week', 'Open'], ['open', 'to', 'When open'], ['closed', 'to', 'When closed'],
       ['holidays', 'dates', 'Holidays'], ['holiday', 'to', 'On a holiday', {none: 'as when closed'}], ['timezone', 'text', 'Time zone', {more: 1}]],
-    room: [['by_pin', 'how', 'Joins'], ['room', 'room', 'Room'], ['prompt.files', 'files', 'Asks for the PIN with'], ['invalid.files', 'files', 'Wrong PIN plays'],
+    room: [['by_pin', 'how', 'Joins'], ['rooms', 'rooms', 'Rooms'], ['room', 'room', 'Room'], ['prompt.files', 'files', 'Asks for the PIN with'], ['invalid.files', 'files', 'Wrong PIN plays'],
       ['attempts', 'num', 'Tries', {min: 1, max: 100, eg: 3}], ['exhausted', 'to', 'After the last try'], ['announce', 'files', 'Plays before joining'], ['full', 'to', 'Room is full'],
       ['silence', 'silence', 'No key', {more: 1}], ['role', 'role', 'The caller', {more: 1}]],
     tone: [['tone', 'tone', 'Tone'], ['s', 'sec', 'For', {max: 3600}], ['next', 'to', 'Then'], ['any_key', 'to', 'Any key', {more: 1, none: 'plays on'}]],
@@ -67,7 +68,7 @@
     hangup: [['code', 'num', 'Code, if nothing has answered', {min: 400, max: 699, eg: 486}]],
   };
   const fieldsOf = b => (FIELDS[b.type] || []).filter(f => !(f[0] === 'digits' && (b.mask || b.until))
-    && !(b.type === 'room' && f[0] !== 'by_pin' && (b.by_pin ? ONE_ONLY : PIN_ONLY).includes(f[0].split('.')[0])));
+    && !(b.type === 'room' && f[0] !== 'by_pin' && ({any: ['rooms', ...OPEN_ONLY], some: OPEN_ONLY, open: PIN_ONLY})[how(b)].includes(f[0].split('.')[0])));
 
   let url = '', readOnly = '', note = '', view = 'steps', open = '', more = false, turn = 0;
   let doc = null, was = '';                 // the scenario, and the file as it was opened
@@ -159,7 +160,7 @@
       switch (b.type) {
       case 'message': if (!list(b.files).length) say('Plays: choose a sound'); break;
       case 'dial': case 'transfer': if (!/^sips?:[^\s@]+(@\S+)?$/i.test(b.uri || '')) say('The address: as sip:**73@192.168.2.1'); break;
-      case 'room': if (!b.by_pin && !b.room) say('Room: choose one'); break;
+      case 'room': if (how(b) === 'open' ? !b.room : b.rooms && !list(b.rooms).length) say('Room: choose one'); break;
       case 'record': if (b.mailbox && !/^[\w-]{1,31}$/.test(b.mailbox)) say('Mailbox: letters without accents, digits, - and _'); break;
       case 'tone': if (b.s && b.next === undefined) say('Then: choose where to go'); break;
       case 'menu': {
@@ -217,8 +218,9 @@
       if (form === 'keys') return list(b.options).map(k => row(`<span class="key">${esc(k.keys)}</span>`, '', chip(k.next), 1)).join('');
       if (v === undefined || v === false || (Array.isArray(v) && !v.length)) return '';
       switch (form) {
-      case 'how': return row(name, 'the room whose PIN they type');
+      case 'how': return row(name, how(b) === 'any' ? 'the room whose PIN they type, any' : 'the room whose PIN they type, one of these');
       case 'room': return row(name, esc(roomName(v)));
+      case 'rooms': return row(name, list(v).map(id => esc(roomName(id))).join(', '));
       case 'files': return row(name, list(v).map(esc).join(', '));
       case 'week': return row(name, esc(weekWords(v)));
       case 'dates': return row(name, v.length + (v.length === 1 ? ' day' : ' days'));
@@ -253,14 +255,21 @@
     const plain = 'autocomplete="off" autocapitalize="off" spellcheck="false"';
     switch (form) {
     case 'how': return `<fieldset class="how" aria-label="Which room">${[
-      ['1', 'The room whose PIN the caller types', 'One number for all rooms. The caller is asked for the PIN.'],
-      ['', 'Always the same room, without a PIN', 'Every caller who gets to this step joins the room you choose here and is asked for nothing. Anyone who knows the number can get in.'],
-    ].map(([x, t, hint]) => `<label><input type="radio" name="how" data-how value="${x}"${!!x === !!v ? ' checked' : ''}><span>${t}<small>${hint}</small></span></label>`).join('')}</fieldset>`;
+      ['any', 'Any room, by its PIN', 'One number for all rooms: the PIN the caller types decides which.'],
+      ['some', 'Only some rooms, by their PINs', 'You choose the rooms here. The PINs of the others do not work.'],
+      ['open', 'One room, without a PIN', 'Callers join the room you choose here and are asked for nothing. Anyone who knows the number can get in.'],
+    ].map(([x, t, hint]) => `<label><input type="radio" name="how" data-how value="${x}"${x === how(b) ? ' checked' : ''}><span>${t}<small>${hint}</small></span></label>`).join('')}</fieldset>`;
     case 'room': {
       const all = rooms();
       if (v && !all.some(r => r[0] === v)) all.push([v, v]);
       return wrap(`<select data-text="${path}">${v ? '' : '<option value="">choose a room</option>'}${all.map(([id, t]) => `<option value="${esc(id)}"${id === v ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>`)
         + (all.length ? '' : '<p class="muted small">There is none yet: add one on the tab Rooms.</p>');
+    }
+    case 'rooms': {
+      const all = rooms();
+      for (const id of list(v)) if (!all.some(r => r[0] === id)) all.push([id, id]);
+      return `<fieldset class="some" aria-label="${name}">${all.map(([id, t]) => `<label class="check"><input type="checkbox" data-in="${esc(id)}"${list(v).includes(id) ? ' checked' : ''}><span>${esc(t)}</span></label>`).join('')
+        || '<p class="muted small">There is none yet: add one on the tab Rooms.</p>'}</fieldset>`;
     }
     case 'files': return soundRows(v, path, name);
     case 'to': return wrap(`<select data-to="${path}">${choices(v, o.none)}</select>`);
@@ -448,13 +457,19 @@
       draw();
     }
     else if ('how' in d) {                  // what the other way had comes back with it
-      const gone = b.by_pin ? PIN_ONLY : ONE_ONLY, kept = {}, had = other.get(b);
+      const had = other.get(b) || {}, kept = {...had}, first = rooms().slice(0, 1).map(r => r[0]);
+      const gone = !b.by_pin === (v === 'open') ? [] : b.by_pin ? PIN_ONLY : OPEN_ONLY;
       for (const k of gone) if (k in b) { kept[k] = b[k]; delete b[k]; }
+      if (gone.length) for (const k of b.by_pin || v !== 'open' ? PIN_ONLY : OPEN_ONLY) if (k in had) b[k] = had[k];
+      if (v !== 'open' && !b.by_pin) Object.assign(b, byPIN());
+      if (b.rooms) kept.rooms = b.rooms;
+      if (v === 'some') b.rooms = kept.rooms || (kept.room ? [kept.room] : first); else delete b.rooms;
+      if (v === 'open') b.room ||= first[0] || '';
       other.set(b, kept);
-      Object.assign(b, had && Object.keys(had).length ? had : v ? byPIN() : {room: rooms()[0]?.[0] || ''});
       draw();
     }
     else if (d.file) { file(b, d.file, +d.i, v); draw(); }
+    else if ('in' in d) { b.rooms = x.checked ? [...list(b.rooms), d.in] : list(b.rooms).filter(r => r !== d.in); bar(); }
     else if (d.check) { set(b, d.check, x.checked); bar(); }
     else if (d.text && x.tagName === 'SELECT') { set(b, d.text, v); bar(); }
     else if (d.num === 'silence.s') draw();

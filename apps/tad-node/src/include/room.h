@@ -114,6 +114,12 @@ pj_bool_t room_full(const char *id, tad_role_t role);
 /* Would somebody who joins id as role wait for the host? */
 pj_bool_t room_waits(const char *id, tad_role_t role);
 
+/* The PIN that makes a caller the host of room id; "": there is none. */
+const char *room_host_pin(const char *id);
+
+/* A member who may still type that PIN: their keys are not for the others. */
+pj_bool_t room_takes_host(const tad_session_t *s);
+
 /* Is s in a room that waits for its host? */
 pj_bool_t room_waiting(const tad_session_t *s);
 

@@ -683,8 +683,9 @@ void session_on_digit(tad_session_t *s, int digit, unsigned method)
 {
     tad_event_t ev = { .type = TAD_EV_DTMF, .digit = digit, .method = method };
 
-    PJ_LOG(3, (THIS_FILE, "%s: digit %c", s->uuid, (char)digit));
-    if (method != TAD_DTMF_INBAND)
+    /* it may be one of a PIN: only where somebody looks for it */
+    PJ_LOG(5, (THIS_FILE, "%s: digit %c", s->uuid, (char)digit));
+    if (method != TAD_DTMF_INBAND && !room_takes_host(s))
         forward_digit(s, digit);
     tad_emit(s, &ev);
 }

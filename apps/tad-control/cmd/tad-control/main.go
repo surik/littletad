@@ -1174,6 +1174,7 @@ func invitation(store *config.Store, mailing *mail.Service, may func() error) ht
 		Node   string `json:"node"`
 		Number string `json:"number"`
 		Text   string `json:"text"`
+		PIN    bool   `json:"pin"` // the caller is asked for it
 	}
 	return func(w http.ResponseWriter, r *http.Request) {
 		rm, err := store.Room(r.URL.Query().Get("room"))
@@ -1183,7 +1184,7 @@ func invitation(store *config.Store, mailing *mail.Service, may func() error) ht
 		}
 		ways := []way{}
 		for _, x := range store.File().Ways(rm.Room) {
-			ways = append(ways, way{x.Node, x.Number, x.Text(rm)})
+			ways = append(ways, way{x.Node, x.Number, x.Text(rm), x.PIN})
 		}
 		if r.Method == http.MethodGet {
 			w.Header().Set("Content-Type", "application/json")

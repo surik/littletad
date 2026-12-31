@@ -23,6 +23,7 @@
 #define SC_ANSWER_PAUSE_MS 500
 #define SC_OPTIONS_MAX  32
 #define SC_KEYS_MAX     32      /* digits of one input, mask length */
+#define SC_ROOMS_MAX       256
 #define SC_ACCEPT_MAX   32
 #define SC_PIN_ATTEMPTS 3       /* room by PIN, unless it says otherwise */
 #define SC_HEADERS_MAX  8       /* INVITE headers a scenario may refer to */
@@ -99,6 +100,8 @@ typedef struct {
 
     const char *room;                   /* room; NULL with by_pin */
     int         by_pin;                 /* the PIN says which (room.h) */
+    char        (*rooms)[64];           /* by_pin: only one of these */
+    unsigned    room_count;             /* 0: any */
     int         listener, muted;
     unsigned    max_participants;
     sc_play_t   announce;

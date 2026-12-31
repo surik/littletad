@@ -123,6 +123,12 @@ Exactly one of `digits`, `mask`, `until`.
 
 The call stays in the room until it ends.
 
+If the room has a host (`host_pin`, [protocol.md](protocol.md) 3.1), a caller
+becomes the host by typing that PIN, before or in the room; the first 40 keys
+count. If the room waits for its host, the caller hears `wait_host.wav` instead
+of `announce`, then music (`hold.wav`) until the host is there. Your own sounds
+of these names replace them.
+
 With `by_pin` the caller says which room, by typing its PIN. The rooms and
 their PINs are not in the scenario: the control plane sends them (`rooms` in
 [protocol.md](protocol.md) 3.1; on its page, the tab Rooms), so one number and
@@ -137,13 +143,10 @@ one scenario do for all of them. A node without them takes no PIN for right.
 | Field | Default | Meaning |
 |---|---|---|
 | `by_pin` | false | ask for the PIN; then without `room`, `role` and `max_participants`, which the room of the PIN sets |
+| `rooms` | all | with `by_pin`: a list of room ids, only their PINs are right |
 | `prompt`, `invalid`, `exhausted`, `silence` | | as in `menu` |
 | `attempts` | 3 | as in `menu` |
 | `muted`, `announce`, `full` | | as above |
-
-If the room waits for its host, the caller hears `wait_host.wav` instead of
-`announce`, then music (`hold.wav`) until the host is there. Your own sounds of
-these names replace them.
 
 A right PIN is taken at once. A wrong one is told when it is as long as the
 longest PIN, at `#`, or after a pause of 2.5 s. The PIN is not kept in a

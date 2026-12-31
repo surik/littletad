@@ -835,7 +835,8 @@ func TestRooms(t *testing.T) {
 		t.Errorf("no such room: %d", w.Code)
 	}
 	if w := do("GET", "/api/room/invitation?room="+id, ""); w.Code != 200 || !strings.Contains(w.Body.String(), "+493012345678,,482915") ||
-		!strings.Contains(w.Body.String(), `"mail":false`) {
+		!strings.Contains(w.Body.String(), `"mail":false`) ||
+		!strings.Contains(w.Body.String(), `"pin":true`) {
 		t.Errorf("invitation: %d %q", w.Code, w.Body)
 	}
 	for body, code := range map[string]int{

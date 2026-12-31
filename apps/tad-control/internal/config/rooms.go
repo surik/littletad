@@ -156,11 +156,12 @@ func (s *Store) freeRoom(rooms []proto.Room, stem string) string {
 
 // step is what the way of a call through a scenario needs of a block.
 type step struct {
-	Type    string `json:"type"`
-	Room    string `json:"room"`
-	ByPIN   bool   `json:"by_pin"`
-	Next    string `json:"next"`
-	Open    string `json:"open"`
+	Type    string   `json:"type"`
+	Room    string   `json:"room"`
+	Rooms   []string `json:"rooms"` // by PIN: only these
+	ByPIN   bool     `json:"by_pin"`
+	Next    string   `json:"next"`
+	Open    string   `json:"open"`
 	Options []struct {
 		Keys string `json:"keys"`
 		Next string `json:"next"`
@@ -186,7 +187,9 @@ func namedRooms(doc json.RawMessage) []string {
 	var out []string
 	_, blocks := steps(doc)
 	for _, b := range blocks {
-		if b.Type == "room" && !b.ByPIN {
+		if b.Type == "room" && b.ByPIN {
+			out = append(out, b.Rooms...)
+		} else if b.Type == "room" {
 			out = append(out, b.Room)
 		}
 	}
@@ -224,7 +227,7 @@ func wayTo(doc json.RawMessage, room string) (keys []string, pin, ok bool) {
 		}
 		seen[here.id] = true
 		if b.Type == "room" {
-			if b.ByPIN || room != "" && b.Room == room {
+			if b.ByPIN && (len(b.Rooms) == 0 || slices.Contains(b.Rooms, room)) || room != "" && b.Room == room {
 				return here.keys, b.ByPIN, true
 			}
 			continue
@@ -309,7 +312,7 @@ func (w Way) Text(r proto.Room) string {
 	}
 	fmt.Fprintf(&b, ", PIN %s\n\nOne tap: %s,,%s\n", r.PIN, tap, r.PIN)
 	if r.ListenPIN != "" {
-		fmt.Fprintf(&b, "\nOnly to listen: PIN %s\n", r.ListenPIN)
+		fmt.Fprintf(&b, "\nOnly to listen: PIN %s\nOne tap: %s,,%s\n", r.ListenPIN, tap, r.ListenPIN)
 	}
 	return b.String() + wait
 }

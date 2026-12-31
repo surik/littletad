@@ -24,6 +24,8 @@
 #define ST(s) (&(s)->engine)
 
 /* What a playback was for (low bits of its tag) */
+#define HOST_KEYS_MAX 40        /* tries of a 4-digit PIN: 37 of 10000 */
+
 enum { K_MAIN, K_INVALID, K_ANNOUNCE, K_CALLEE };
 
 #define PAUSE_SHORT_MS  500
@@ -343,14 +345,22 @@ static void room_announce(tad_session_t *s);
 static pj_bool_t room_pin(tad_session_t *s)
 {
     engine_state_t *st = ST(s);
+    const sc_block_t *b = current(s);
     tad_role_t role;
     const tad_room_conf_t *r = room_by_pin(st->keys, &role);
+    unsigned i;
 
     if (r == NULL)
         return PJ_FALSE;
+    for (i = 0; i < b->room_count && strcmp(b->rooms[i], r->id) != 0; i++)
+        ;
+    if (b->room_count && i == b->room_count)
+        return PJ_FALSE;                /* the PINs of other rooms are wrong */
     st->role = role;
     pj_ansi_strxcpy(st->room, r->id, sizeof(st->room));
     st->asking = PJ_FALSE;
+    st->keys[0] = '\0';
+    st->key_count = 0;
     pjsua_cancel_timer(&st->timer);
     pjsua_cancel_timer(&st->keys_timer);
     room_announce(s);
@@ -406,6 +416,40 @@ static unsigned pause_ms(tad_session_t *s)
 
 static void answer_pause_over(tad_session_t *s);
 
+static void room_of(tad_session_t *s, const sc_block_t *b, char *id, size_t size);
+static void room_join_now(tad_session_t *s);
+
+/* A key in the room or on the way into it: the last ones typed may be the
+ * PIN of the host. Not for ever, so that nobody tries them all. */
+static void host_key(tad_session_t *s, int key)
+{
+    engine_state_t *st = ST(s);
+    const sc_block_t *b = current(s);
+    char id[64];
+    const char *pin;
+    size_t len;
+
+    room_of(s, b, id, sizeof(id));
+    pin = room_host_pin(id);
+    len = strlen(pin);
+    if (len == 0 || st->role == TAD_ROLE_HOST || st->host_tries >= HOST_KEYS_MAX)
+        return;
+    st->host_tries++;
+    if (st->key_count == ROOM_PIN_MAX)
+        memmove(st->keys, st->keys + 1, st->key_count--);
+    st->keys[st->key_count++] = (char)key;
+    st->keys[st->key_count] = '\0';
+    if (st->key_count < len || strcmp(st->keys + st->key_count - len, pin) != 0)
+        return;
+    st->role = TAD_ROLE_HOST;
+    if (s->member.room)
+        room_join(s, id, st->role, s->member.muted, 0);
+    else {
+        tad_play_stop(s, TAD_LEG_A);
+        room_join_now(s);
+    }
+}
+
 static void on_key(tad_session_t *s, int key)
 {
     engine_state_t *st = ST(s);
@@ -424,6 +468,10 @@ static void on_key(tad_session_t *s, int key)
     }
     if (b->type == SC_RECORD) {
         rec_key(s, key);
+        return;
+    }
+    if (b->type == SC_ROOM && !st->asking) {
+        host_key(s, key);
         return;
     }
     if (b->type != SC_MENU && b->type != SC_INPUT && !st->asking)
@@ -533,7 +581,7 @@ static void room_of(tad_session_t *s, const sc_block_t *b, char *id, size_t size
 
 static tad_role_t role_of(tad_session_t *s, const sc_block_t *b)
 {
-    return b->by_pin ? ST(s)->role
+    return b->by_pin || ST(s)->role == TAD_ROLE_HOST ? ST(s)->role
          : b->listener ? TAD_ROLE_LISTENER : TAD_ROLE_SPEAKER;
 }
 
@@ -617,6 +665,7 @@ static void enter(tad_session_t *s, int i)
     st->gen++;
     st->block = i;
     st->connected = st->in_invalid = st->asking = PJ_FALSE;
+    st->role = TAD_ROLE_SPEAKER;
     st->keys[0] = '\0';
     st->key_count = 0;
     pjsua_cancel_timer(&st->timer);

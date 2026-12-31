@@ -135,12 +135,21 @@ func TestInvitation(t *testing.T) {
 		got = append(got, w.Text(fam))
 	}
 	want := []string{
-		"Family call\n+49 3012345678, PIN 482915\n\nOne tap: +493012345678,,482915\n\nOnly to listen: PIN 904733\n",
-		"Family call\n+49 3012345679, then press 2, then press 3, PIN 482915\n\nOne tap: +493012345679,,2,,3,,482915\n\nOnly to listen: PIN 904733\n",
+		"Family call\n+49 3012345678, PIN 482915\n\nOne tap: +493012345678,,482915\n\nOnly to listen: PIN 904733\nOne tap: +493012345678,,904733\n",
+		"Family call\n+49 3012345679, then press 2, then press 3, PIN 482915\n\nOne tap: +493012345679,,2,,3,,482915\n\nOnly to listen: PIN 904733\nOne tap: +493012345679,,2,,3,,904733\n",
 		"Family call\n**72\n",
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("got %q\nwant %q", got, want)
+	}
+	// a number for some rooms, by their PINs: not a way to the others
+	one := &File{Nodes: map[string]NodeFile{"a": {Accounts: []proto.Account{
+		acc("+493012345678", "", `{"start":"r","blocks":{"r":{"type":"room","by_pin":true,"rooms":["family","club"]}}}`)}}}}
+	if w := one.Ways("family"); len(w) != 1 || !w[0].PIN {
+		t.Errorf("its room: %+v", w)
+	}
+	if w := one.Ways("other"); len(w) != 0 {
+		t.Errorf("another room: %+v", w)
 	}
 	// the invitation is for everybody, the PIN of the host is not
 	fam.HostPIN, fam.WaitForHost = "661177", true

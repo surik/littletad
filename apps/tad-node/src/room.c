@@ -164,6 +164,18 @@ pj_bool_t room_waits(const char *id, tad_role_t role)
     return role != TAD_ROLE_HOST && (r ? !r->open : c && c->wait_for_host);
 }
 
+const char *room_host_pin(const char *id)
+{
+    const tad_room_conf_t *c = conf_of(id);
+    return c ? c->host_pin : "";
+}
+
+pj_bool_t room_takes_host(const tad_session_t *s)
+{
+    const tad_member_t *m = &s->member;
+    return m->room && m->role != TAD_ROLE_HOST && *room_host_pin(m->room->id);
+}
+
 pj_bool_t room_waiting(const tad_session_t *s)
 {
     return s->member.room != NULL && !s->member.room->open;

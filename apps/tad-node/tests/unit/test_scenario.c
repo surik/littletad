@@ -396,7 +396,16 @@ static void test_room(void)
     }
     refused(ROOM(""), "blocks.a.room: required");
     refused(ROOM(", \"by_pin\": 1, \"room\": \"m\""), "blocks.a.by_pin: true or false");
+    sc = parse(ROOM(", \"by_pin\": true, \"rooms\": [\"meeting\", \"club\"]"));
+    CHECK(sc != NULL);
+    if (sc) {
+        CHECK(sc->blocks[0].room_count == 2 && !strcmp(sc->blocks[0].rooms[1], "club"));
+        scenario_free(sc);
+    }
     refused(ROOM(", \"by_pin\": true, \"room\": \"m\""), "blocks.a.room: unknown field");
+    refused(ROOM(", \"by_pin\": true, \"rooms\": []"), "blocks.a.rooms: a list");
+    refused(ROOM(", \"by_pin\": true, \"rooms\": [1]"), "blocks.a.rooms[0]: the id");
+    refused(ROOM(", \"room\": \"m\", \"rooms\": [\"m\"]"), "blocks.a.rooms: unknown field");
     refused(ROOM(", \"by_pin\": true, \"role\": \"listener\""), "blocks.a.role: unknown field");
     refused(ROOM(", \"room\": \"m\", \"prompt\": {\"files\": [\"p\"]}"), "blocks.a.prompt: unknown field");
 #undef ROOM

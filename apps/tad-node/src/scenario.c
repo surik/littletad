@@ -583,20 +583,50 @@ static void parse_record(ctx_t *c, const cJSON *b, const char *path,
     blk->full = target(c, b, "full", path, 0);
 }
 
+/* the rooms whose PINs are taken */
+static void parse_rooms(ctx_t *c, const cJSON *b, const char *path,
+                        sc_block_t *blk)
+{
+    const cJSON *list = item(b, "rooms"), *v;
+    unsigned n = 0;
+
+    if (list == NULL)
+        return;
+    if (!cJSON_IsArray(list) || cJSON_GetArraySize(list) < 1 ||
+        cJSON_GetArraySize(list) > SC_ROOMS_MAX) {
+        fail(c, path, "rooms", "a list of 1..256 rooms");
+        return;
+    }
+    blk->rooms = calloc((size_t)cJSON_GetArraySize(list), sizeof(*blk->rooms));
+    cJSON_ArrayForEach(v, list) {
+        const char *s = cJSON_IsString(v) ? v->valuestring : "";
+        char where[32];
+
+        if (s[0] == '\0' || strlen(s) >= sizeof(*blk->rooms)) {
+            snprintf(where, sizeof(where), "rooms[%u]", n);
+            fail(c, path, where, "the id of a room");
+            return;
+        }
+        strcpy(blk->rooms[n++], s);
+    }
+    blk->room_count = n;
+}
+
 static void parse_room(ctx_t *c, const cJSON *b, const char *path,
                        sc_block_t *blk)
 {
     static const char *const fields[] = { "by_pin", "room", "role", "muted",
         "max_participants", "announce", "full", NULL };
     /* the room of the PIN says who may speak and how many there may be */
-    static const char *const pin_fields[] = { "by_pin", "prompt", "invalid",
-        "attempts", "exhausted", "silence", "muted", "announce", "full", NULL };
+    static const char *const pin_fields[] = { "by_pin", "rooms", "prompt",
+        "invalid", "attempts", "exhausted", "silence", "muted", "announce", "full", NULL };
     const cJSON *v;
 
     blk->by_pin = flag(c, b, "by_pin", path);
     if (blk->by_pin) {
         only(c, b, path, pin_fields);
         collect_common(c, b, path, blk, SC_PIN_ATTEMPTS);
+        parse_rooms(c, b, path, blk);
     } else {
         only(c, b, path, fields);
         blk->room = text(c, b, "room", path, 1);
@@ -882,6 +912,7 @@ void scenario_free(scenario_t *sc)
     for (unsigned i = 0; i < sc->count; i++) {
         free(sc->blocks[i].options);
         free(sc->blocks[i].accept);
+        free(sc->blocks[i].rooms);
         if (sc->blocks[i].hours) {
             tz_free(sc->blocks[i].hours->tz);
             free(sc->blocks[i].hours);

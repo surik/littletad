@@ -326,7 +326,8 @@ the same configuration twice changes nothing.
   `call.join`. A change is for those who join later: nobody is taken out of
   a room. Errors do not show a PIN.
   A room may have a host: `host_pin` (optional, as the others) lets a caller
-  in as one, also when the room is full. With `wait_for_host` (default false)
+  in as one, also when the room is full; typed later, in the room, it makes a
+  member the host. Until then their keys are not passed on to the others. With `wait_for_host` (default false)
   everybody else hears music, and not each other, until the first host is
   there; then the room is open until it is empty. With `end_after_host_s`
   (0–3600; absent: never) the room is closed and its members hung up that
