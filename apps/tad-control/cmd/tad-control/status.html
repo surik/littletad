@@ -345,17 +345,18 @@
       .log td:not(.from, .acts) { color: var(--t2); font-size: 13px; }
       .log td:not(.from) div { display: inline; font-size: 13px; }
       .log td .nomsg.nomsg { display: block; }
-      .log .mono + div { margin-left: .35rem; }
+      .log :is(.mono, time) + div { margin-left: .35rem; }
       .log .remote { display: none; }
       #nodes td.acts { flex-basis: 100%; }
       /* when, at the end of the first line */
       #recent td.when { position: absolute; top: .75rem; right: 0; }
       #recent td.from { padding-right: 7rem; }
       /* the buttons beside it */
-      :is(#calls, #messages) .log td.acts { position: absolute; top: .6rem; right: 0; padding: 0; }
+      :is(#calls, #messages, #rooms) .log td.acts { position: absolute; top: .6rem; right: 0; padding: 0; }
       #calls .log tr { padding-right: 6.5rem; }
       #messages .log tr:not(:first-child) { min-height: 6.6rem; padding-right: 6rem; padding-left: 1.1rem; align-content: flex-start; }
-      #messages .log td.acts { display: grid; gap: .4rem; width: 5rem; }
+      #rooms .log tr:not(:first-child) { min-height: 6.6rem; padding-right: 6rem; align-content: flex-start; }
+      :is(#messages, #rooms) .log td.acts { display: grid; gap: .4rem; width: 5rem; }
       #messages .log :is(td.when, td.len) { order: -1; }
       #messages .log td.same { display: none; }
       #messages .log tr.new td:not(.from) { font-weight: 400; }
@@ -475,6 +476,8 @@
           <button type="button" id="ro-hostnew">New PIN</button></span></label>
       <label class="check"><input type="checkbox" id="ro-wait"><span>The others hear music until the host is there</span></label>
       <label class="check"><input type="checkbox" id="ro-end"><span>The room ends when the host leaves <span class="muted" id="ro-endin"></span></span></label>
+      <label>Recording
+        <select id="ro-rec"{{if not .Voicemail}} disabled title="The control plane has no recordings (-recordings)"{{end}}><option value="">Off</option><option value="1">Always, callers are told before they join</option></select></label>
       <p id="ro-err" class="err" role="alert" hidden></p>
       <div class="btns">
         <button type="button" id="ro-delete" class="danger">Delete</button>
@@ -898,6 +901,7 @@
       ro$('wait').checked = !!m.wait_for_host;
       ro$('end').checked = m.end_after_host_s != null;
       roEnd = m.end_after_host_s != null ? m.end_after_host_s : 30;
+      ro$('rec').value = m.record ? '1' : '';
       ro$('endin').textContent = roEnd ? '(' + roEnd + ' seconds later, in case the call dropped)' : '';
       roHosted();
     }
@@ -968,7 +972,8 @@
       e.preventDefault();
       roPost('/api/room?room=' + encodeURIComponent(roID), JSON.stringify({
         name: ro$('name').value, pin: ro$('pin').value, listen_pin: ro$('listen').value, max_participants: +ro$('max').value,
-        host_pin: ro$('host').value, wait_for_host: ro$('wait').checked, end_after_host_s: ro$('end').checked ? roEnd : null
+        host_pin: ro$('host').value, wait_for_host: ro$('wait').checked, end_after_host_s: ro$('end').checked ? roEnd : null,
+        record: !!ro$('rec').value
       }), ro$('save'));
     });
     ro$('delete').addEventListener('click', function () {
@@ -1959,6 +1964,7 @@
       {{- with .ListenPIN}}<span><span class="mono">{{.}}</span> <span class="muted small">listen only</span></span>{{end}}
       {{- with .HostPIN}}<span><span class="mono">{{.}}</span> <span class="muted small">host</span></span>{{end}}</div>
     {{if or .Waits .Ends}}<div class="muted small">{{if .Waits}}music until the host is there{{end}}{{if and .Waits .Ends}} · {{end}}{{if .Ends}}ends when the host leaves{{end}}</div>{{end}}
+    {{if .Record}}<div class="small"><span class="tag warn">recorded</span></div>{{end}}
     {{with .Max}}<div class="muted small">at most {{.}} people{{if $split}} on each node{{end}}</div>{{end}}
     {{if $split}}
     <ul class="split">
@@ -1978,6 +1984,31 @@
 </div>
 {{else}}
 <p class="muted">No rooms yet. Each has a name and a PIN; who calls and types it is in the room.</p>
+{{end}}
+{{with .RoomRecordings}}
+<h2>Recordings <span class="muted">{{len .}}{{with $.MessagesDays}} · deleted after {{.}} day{{if ne . 1}}s{{end}}{{end}}</span>
+  <a class="btn" href="/api/room/recordings/export" download title="A zip file with all recordings and a list of them">Download all</a></h2>
+<div class="wide">
+  <table class="log">
+    <tr><th>Began</th><th>Room</th><th>People</th><th>Length</th>{{if $multi}}<th>Node</th>{{end}}<th></th></tr>
+    {{range .}}
+    {{$is := printf "node=%s&mailbox=%s&id=%s" (q .Node) (q .Mailbox) (q .ID)}}
+    {{$title := $.RoomTitle .Mailbox}}
+    <tr>
+      <td class="nowrap when"><time data-ms="{{.At}}">{{moment .Time}}</time>{{with leaves . $.MessagesDays}}<div class="muted small">{{.}}</div>{{end}}</td>
+      <td class="from">{{$title}}</td>
+      <td class="nowrap">{{with .Participants}}{{.}} people{{end}}</td>
+      <td class="nowrap len">{{dur .Duration}}</td>
+      {{if $multi}}<td class="mono">{{.Node}}</td>{{end}}
+      <td class="acts">
+        <button data-play="/api/room/recording/audio?{{$is}}" data-title="{{$title}}, {{dur .Duration}}">Play</button>
+        <button class="danger" data-api="/api/room/recording/delete?{{$is}}"
+                data-confirm="Delete the recording of {{$title}}? It cannot be brought back.">Delete</button>
+      </td>
+    </tr>
+    {{end}}
+  </table>
+</div>
 {{end}}
 </section>
 

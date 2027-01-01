@@ -55,9 +55,10 @@ type Sound struct {
 // Prompts are the ready prompts (demo/make-sounds.sh), which the node image
 // has. What other files a node has is not known here.
 var Prompts = []string{
-	"after_hours.wav", "bot.wav", "bye.wav", "closed.wav", "enter_pin.wav", "greeting.wav", "holiday.wav",
-	"joined.wav", "mailbox_full.wav", "menu.wav", "open.wav", "pin_wrong.wav", "room_full.wav",
-	"short_menu.wav", "thanks.wav", "welcome.wav", "wrong.wav",
+	"after_hours.wav", "bot.wav", "bye.wav", "closed.wav", "enter_pin.wav",
+	"greeting.wav", "holiday.wav", "joined.wav", "mailbox_full.wav", "menu.wav",
+	"open.wav", "pin_wrong.wav", "room_full.wav", "room_recorded.wav", "short_menu.wav",
+	"thanks.wav", "wait_host.wav", "welcome.wav", "wrong.wav",
 }
 
 // Unknown are those of names that are neither here nor ready prompts.

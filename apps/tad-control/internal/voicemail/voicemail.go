@@ -45,6 +45,9 @@ type Message struct {
 	Bytes      int64  `json:"bytes"`
 	Heard      bool   `json:"heard"`
 	Mailed     bool   `json:"mailed,omitempty"`
+	// a recording of a room, whose id is then the Mailbox: the most people
+	// at a time
+	Participants int `json:"participants,omitempty"`
 }
 
 // Time is when the caller began to speak.
@@ -55,7 +58,11 @@ func (m Message) Duration() time.Duration { return time.Duration(m.DurationMS) *
 
 // Store is the directory of the nodes' recordings. A nil Store has no
 // messages.
-type Store struct{ root *os.Root }
+type Store struct {
+	root *os.Root
+	dir  string         // below that of a node
+	name *regexp.Regexp // of the directories in it
+}
 
 // Open opens dir. Names cannot lead out of it, not through links either:
 // the nodes write there.
@@ -64,22 +71,32 @@ func Open(dir string) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Store{root: r}, nil
+	return &Store{r, "voicemail", mailboxName}, nil
+}
+
+// Rooms is the store of what was recorded in rooms. It is kept in the same
+// way, with the id of a room in place of a mailbox.
+func (s *Store) Rooms() *Store {
+	if s == nil {
+		return nil
+	}
+	return &Store{s.root, "rooms", roomName}
 }
 
 var (
 	nodeName    = regexp.MustCompile(`^[A-Za-z0-9_-][A-Za-z0-9._-]*$`)
 	mailboxName = regexp.MustCompile(`^[A-Za-z0-9_-]{1,31}$`)
+	roomName    = regexp.MustCompile(`^[A-Za-z0-9_-][A-Za-z0-9._-]{0,62}$`)
 	idName      = regexp.MustCompile(`^[0-9a-f-]{36}$`)
 )
 
 // base is the path of a message without its extension; a name that is not
 // one does not exist.
-func base(node, mailbox, id string) (string, error) {
-	if !nodeName.MatchString(node) || !mailboxName.MatchString(mailbox) || !idName.MatchString(id) {
+func (s *Store) base(node, mailbox, id string) (string, error) {
+	if !nodeName.MatchString(node) || !s.name.MatchString(mailbox) || !idName.MatchString(id) {
 		return "", fs.ErrNotExist
 	}
-	return path.Join(node, "voicemail", mailbox, id), nil
+	return path.Join(node, s.dir, mailbox, id), nil
 }
 
 // List returns all messages, the newest first. What cannot be read is
@@ -90,11 +107,11 @@ func (s *Store) List() []Message {
 	}
 	var out []Message
 	fsys := s.root.FS()
-	files, _ := fs.Glob(fsys, "*/voicemail/*/*.json")
+	files, _ := fs.Glob(fsys, "*/"+s.dir+"/*/*.json")
 	for _, f := range files {
 		p := strings.Split(f, "/")
 		node, mailbox, id := p[0], p[2], strings.TrimSuffix(p[3], ".json")
-		b, err := base(node, mailbox, id)
+		b, err := s.base(node, mailbox, id)
 		if err != nil {
 			continue
 		}
@@ -125,7 +142,7 @@ func (s *Store) find(node, mailbox, id string) (string, error) {
 	if s == nil {
 		return "", fs.ErrNotExist
 	}
-	b, err := base(node, mailbox, id)
+	b, err := s.base(node, mailbox, id)
 	if err != nil {
 		return "", err
 	}
@@ -154,6 +171,9 @@ var notInName = regexp.MustCompile(`[^A-Za-z0-9+]+`)
 // exportName is <node>/<mailbox>/<time, UTC>_<caller>_<end of the id>.wav:
 // in the order they were left, and never the same for two messages.
 func exportName(m Message) string {
+	if m.Participants > 0 { // a room, not a caller
+		return path.Join(m.Node, m.Mailbox, m.Time().UTC().Format("20060102-150405Z")+"_"+m.ID[len(m.ID)-12:]+".wav")
+	}
 	caller := strings.Trim(notInName.ReplaceAllString(m.Caller, "-"), "-")
 	if caller == "" {
 		caller = "unknown"

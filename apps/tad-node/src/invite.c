@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "invite.h"
+#include "media.h"
 #include "room.h"
 #include "session.h"
 
@@ -14,7 +15,13 @@ typedef struct {
     tad_session_t   *call;
     char            room[64];
     pj_timer_entry  ring;
+    pj_timer_entry  tell;
+    unsigned        tries;
 } invite_t;
+
+#define TELL_TAG        1       /* the only sound these calls play */
+#define TELL_AFTER_MS   500     /* the audio needs a moment, as for callers */
+#define TELL_TRIES      6
 
 static void ring_timeout(pj_timer_heap_t *th, pj_timer_entry *e)
 {
@@ -26,16 +33,47 @@ static void ring_timeout(pj_timer_heap_t *th, pj_timer_entry *e)
     tad_hangup(inv->call);
 }
 
-static void answered(invite_t *inv)
+static void join(invite_t *inv)
 {
     tad_session_t *s = inv->call;
 
-    pjsua_cancel_timer(&inv->ring);
     /* given up already (the answer crossed our CANCEL), or nobody to talk
      * to: do not open an empty room */
     if (s->local_end || room_find(inv->room) == NULL ||
         room_join(s, inv->room, TAD_ROLE_SPEAKER, PJ_FALSE, 0) != 0)
         tad_hangup(s);
+}
+
+static void tell_later(invite_t *inv)
+{
+    pj_time_val delay = { 0, TELL_AFTER_MS };
+    pjsua_schedule_timer(&inv->tell, &delay);
+}
+
+/* Before they join: that the room is recorded. */
+static void tell(pj_timer_heap_t *th, pj_timer_entry *e)
+{
+    static const char *const files[] = { ROOM_RECORDED_WAV };
+    invite_t *inv = e->user_data;
+
+    PJ_UNUSED_ARG(th);
+    if (room_find(inv->room) == NULL) {
+        tad_hangup(inv->call);
+    } else if (tad_play_list(inv->call, TAD_LEG_A, files, 1, 0, TELL_TAG) != 0) {
+        if (++inv->tries < TELL_TRIES)
+            tell_later(inv);
+        else
+            tad_hangup(inv->call);
+    }
+}
+
+static void answered(invite_t *inv)
+{
+    pjsua_cancel_timer(&inv->ring);
+    if (!inv->call->local_end && room_records(inv->room))
+        tell_later(inv);
+    else
+        join(inv);
 }
 
 static void invite_on_event(tad_session_t *s, const tad_event_t *ev)
@@ -46,6 +84,10 @@ static void invite_on_event(tad_session_t *s, const tad_event_t *ev)
     case TAD_EV_ANSWERED:
         answered(inv);
         break;
+    case TAD_EV_PLAY_DONE:
+        if (s->member.room == NULL)
+            join(inv);
+        break;
     case TAD_EV_LEFT:
         /* nothing else drives this call once it is out of its room */
         if (ev->reason != TAD_LEFT_HANGUP)
@@ -53,6 +95,7 @@ static void invite_on_event(tad_session_t *s, const tad_event_t *ev)
         break;
     case TAD_EV_ENDED:
         pjsua_cancel_timer(&inv->ring);
+        pjsua_cancel_timer(&inv->tell);
         break;
     default:
         break;
@@ -90,6 +133,7 @@ int invite_call(tad_account_t *acc, const char *room, const char *uri,
     inv->call = s;
     pj_ansi_strxcpy(inv->room, room, sizeof(inv->room));
     pj_timer_entry_init(&inv->ring, 0, inv, &ring_timeout);
+    pj_timer_entry_init(&inv->tell, 0, inv, &tell);
     s->ctl = &invite_controller;
     s->ctl_data = inv;
     s->outgoing = PJ_TRUE;
@@ -103,7 +147,7 @@ int invite_call(tad_account_t *acc, const char *room, const char *uri,
 
 static int give_up(tad_session_t *s, void *arg)
 {
-    if (s->ctl == &invite_controller && !s->leg[TAD_LEG_A].answered_ms &&
+    if (s->ctl == &invite_controller && s->member.room == NULL &&
         strcmp(((invite_t *)s->ctl_data)->room, arg) == 0)
         tad_hangup(s);
     return 0;

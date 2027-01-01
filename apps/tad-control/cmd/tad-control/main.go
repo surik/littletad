@@ -410,7 +410,10 @@ func main() {
 			return c, id, err
 		}))
 	mux.HandleFunc("/api/message/audio", audio(messages))
-	mux.HandleFunc("/api/messages/export", export(messages))
+	mux.HandleFunc("/api/room/recording/audio", audio(messages.Rooms()))
+	mux.HandleFunc("/api/room/recording/delete", message(messages.Rooms().Delete, "deleted"))
+	mux.HandleFunc("/api/room/recordings/export", export(messages.Rooms(), "rooms"))
+	mux.HandleFunc("/api/messages/export", export(messages, "messages"))
 	mux.HandleFunc("/api/message/heard", message(messages.SetHeard, "heard"))
 	mux.HandleFunc("/api/message/delete", message(messages.Delete, "deleted"))
 	mayMail := func() error {
@@ -505,8 +508,13 @@ func parseDays(s string) (int, error) {
 	return n, nil
 }
 
-// expire deletes the messages older than days.
+// expire deletes the messages and the recordings of rooms older than days.
 func expire(store *voicemail.Store, days int) {
+	expireIn(store, days)
+	expireIn(store.Rooms(), days)
+}
+
+func expireIn(store *voicemail.Store, days int) {
 	gone, err := store.Expire(time.Now(), days)
 	for _, m := range gone {
 		slog.Info("message deleted, too old", "node", m.Node, "mailbox", m.Mailbox, "message", m.ID, "heard", m.Heard, "days", days)
@@ -539,6 +547,8 @@ type status struct {
 	ScenariosReadOnly string `json:",omitempty"`
 	// the rooms callers find by PIN, and the numbers that ask for one
 	ConferenceRooms []roomView
+	// what was recorded in them; the Mailbox is the id of the room
+	RoomRecordings []voicemail.Message
 }
 
 // roomView is a room that is set up, with who is in it now. /api/status, which
@@ -551,6 +561,7 @@ type roomView struct {
 	HostPIN   string `json:"-"`
 	Waits     bool   `json:"wait_for_host,omitempty"`
 	Ends      bool   `json:"ends_after_host,omitempty"`
+	Record    bool   `json:"record,omitempty"`
 	Max       int    `json:"max_participants,omitempty"`
 	In        int    `json:"participants"`
 	// a room is on one node: with two here, these are two conversations
@@ -585,7 +596,7 @@ func (s status) RoomNumber() bool {
 func (s *status) addRooms(f *config.File) {
 	for _, r := range f.Rooms {
 		v := roomView{ID: r.Room, Title: r.Title(), PIN: r.PIN, ListenPIN: r.ListenPIN, Max: r.Max,
-			HostPIN: r.HostPIN, Waits: r.WaitForHost, Ends: r.EndAfterHost != nil}
+			HostPIN: r.HostPIN, Waits: r.WaitForHost, Ends: r.EndAfterHost != nil, Record: r.Record}
 		for _, w := range f.Ways(r.Room) {
 			n := v.on(w.Node)
 			n.Numbers = append(n.Numbers, config.Spaced(w.Number))
@@ -637,7 +648,7 @@ func (s *status) addSounds(store *sounds.Store, uses map[string][]string) {
 }
 
 func newStatus(reg *node.Registry, store *voicemail.Store) status {
-	s := status{Snapshot: reg.Snapshot(), Version: version, Voicemail: store != nil, Messages: store.List()}
+	s := status{Snapshot: reg.Snapshot(), Version: version, Voicemail: store != nil, Messages: store.List(), RoomRecordings: store.Rooms().List()}
 	for _, m := range s.Messages {
 		if !m.Heard {
 			s.NewMessages++
@@ -804,7 +815,7 @@ func soundError(w http.ResponseWriter, err error) {
 
 // export sends the messages in one zip file. It is made while it is sent, so
 // an error on the way cuts the connection: the file is not to look complete.
-func export(store *voicemail.Store) http.HandlerFunc {
+func export(store *voicemail.Store, what string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
 			http.Error(w, "GET only", http.StatusMethodNotAllowed)
@@ -824,14 +835,14 @@ func export(store *voicemail.Store) http.HandlerFunc {
 		}
 		w.Header().Set("Content-Type", "application/zip")
 		w.Header().Set("Content-Disposition",
-			`attachment; filename="littletad-messages-`+time.Now().UTC().Format("20060102-150405")+`.zip"`)
+			`attachment; filename="littletad-`+what+`-`+time.Now().UTC().Format("20060102-150405")+`.zip"`)
 		w.Header().Set("Cache-Control", "no-store")
 		n, err := store.Export(w, since)
 		if err != nil {
 			slog.Error("export of the messages broke off", "messages", n, "err", err)
 			panic(http.ErrAbortHandler)
 		}
-		slog.Info("messages exported", "messages", n)
+		slog.Info(what+" exported", "recordings", n)
 	}
 }
 

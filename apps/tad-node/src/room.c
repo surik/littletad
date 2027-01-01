@@ -105,6 +105,9 @@ void rooms_configure(tad_room_conf_t *list, unsigned count)
         const tad_room_conf_t *c = conf_of(r->id);
         if (c)
             r->max = limit(r->id, 0);
+        /* turned on, it is for the next time: these were not told */
+        if (r->record && (c == NULL || !c->record))
+            room_record_stop(r);
         if (!r->open && (c == NULL || !c->wait_for_host))
             room_open(r);
     }
@@ -154,6 +157,23 @@ pj_bool_t room_full(const char *id, tad_role_t role)
 {
     tad_room_t *r = room_find(id);
     return r != NULL && full(r, role);
+}
+
+pj_bool_t room_records(const char *id)
+{
+    const tad_room_t *r = room_find(id);
+    const tad_room_conf_t *c = conf_of(id);
+    char path[256];
+
+    if (r)
+        return r->record;
+    if (c == NULL || !c->record || settings()->recordings_dir[0] == '\0')
+        return PJ_FALSE;
+    if (tad_sound_path(ROOM_RECORDED_WAV, path) == 0)
+        return PJ_TRUE;
+    PJ_LOG(1, (THIS_FILE, "room %s is not recorded: no " ROOM_RECORDED_WAV
+               " to tell the callers", id));
+    return PJ_FALSE;
 }
 
 pj_bool_t room_waits(const char *id, tad_role_t role)
@@ -324,6 +344,28 @@ static void emit_member(tad_session_t *s, tad_room_t *r, tad_event_type_t type,
     tad_emit(s, &ev);
 }
 
+/* Somebody came, or the wait is over: two can talk now. */
+static void record_check(tad_room_t *r)
+{
+    char id[37], name[128];
+
+    if (!r->record || !r->open || r->count < 2)
+        return;
+    r->rec_peak = PJ_MAX(r->rec_peak, r->count);
+    if (r->recorder != PJSUA_INVALID_ID)
+        return;
+    session_new_uuid(id);
+    pj_ansi_snprintf(name, sizeof(name), "rooms/%s/%s", r->id, id);
+    if (room_record_start(r, id, name) != 0) {
+        r->record = PJ_FALSE;           /* logged; not at every caller */
+        return;
+    }
+    r->rec_note = cJSON_CreateObject();
+    cJSON_AddStringToObject(r->rec_note, "id", id);
+    cJSON_AddStringToObject(r->rec_note, "room", r->id);
+    cJSON_AddNumberToObject(r->rec_note, "at", (double)wall_ms());
+}
+
 /* The wait is over: everybody hears everybody, and it is reported. */
 static void room_open(tad_room_t *r)
 {
@@ -336,6 +378,7 @@ static void room_open(tad_room_t *r)
         wire(m, PJ_TRUE);
     for (tad_member_t *m = r->members.next; m != &r->members; m = m->next)
         emit_member(m->session, r, TAD_EV_JOINED, TAD_LEFT_LEFT);
+    record_check(r);
 }
 
 static tad_room_t *room_create(const char *id, tad_role_t role, unsigned max)
@@ -352,6 +395,7 @@ static tad_room_t *room_create(const char *id, tad_role_t role, unsigned max)
     r->serial = rm.next_serial++;
     r->created_ms = wall_ms();
     r->max = limit(id, max);
+    r->record = room_records(id);
     r->player = PJSUA_INVALID_ID;
     r->player_port = PJSUA_INVALID_ID;
     r->recorder = PJSUA_INVALID_ID;
@@ -427,6 +471,7 @@ int room_join(tad_session_t *s, const char *id, tad_role_t role,
     r->count++;
     wire(m, PJ_TRUE);
     ending_check(r, PJ_FALSE);
+    record_check(r);
     PJ_LOG(3, (THIS_FILE, "%s joined room %s as %s%s (%u/%u)%s", s->uuid, r->id,
                room_role_name(role), muted ? ", muted" : "", r->count, r->max,
                r->open ? "" : ", waits for the host"));
@@ -606,9 +651,13 @@ int room_record_start(tad_room_t *r, const char *rec_id, const char *name)
 
 void room_record_stop(tad_room_t *r)
 {
+    r->record = PJ_FALSE;               /* and do not begin again */
     if (r->recorder == PJSUA_INVALID_ID)
         return;
+    if (r->rec_note)
+        cJSON_AddNumberToObject(r->rec_note, "participants", r->rec_peak);
     tad_recorder_close(&r->recorder, &r->rec_path, r->rec_id, NULL, r->id,
-                      NULL);
+                      r->rec_note);     /* takes it */
+    r->rec_note = NULL;
     r->rec_id[0] = '\0';
 }

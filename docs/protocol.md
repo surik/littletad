@@ -334,6 +334,13 @@ the same configuration twice changes nothing.
   long after the last host left, unless one comes back. Both need `host_pin`.
   The music is `hold.wav`, and who has to wait hears `wait_host.wav` before,
   in place of the block's `announce`: sound files like any other.
+  With `record` (default false) the node records the room by itself (6.1.2).
+  Everybody hears `room_recorded.wav` before they join, also who is called
+  with `room.invite`; if the node has no such file or no recordings dir, it
+  records nothing. Turned on while people are in the room, it is for the next
+  time the room opens, since these were not told; turned off, the recording
+  stops at once. A control plane that puts a call into such a room with
+  `call.join` has to tell the caller itself.
 - Passwords and PINs travel in clear text on the private network until TLS is on.
 
 The `ack` comes once the configuration is valid and applied; registrations
@@ -576,6 +583,20 @@ the directory (a shared volume, with one directory per node:
 misses none that were left while it was away. It may delete both files; the
 node counts the `.json` files against `max_messages`. Fetching messages from
 a node that shares no directory is not in the protocol yet (section 8).
+
+#### 6.1.2 Rooms that are recorded
+
+A room with `record` (3.1) is recorded without a command, from when two are in
+it and nobody waits for the host any more, until it closes. The store is the
+same as for messages:
+
+| File | |
+|---|---|
+| `rooms/<room>/<id>.wav` | what was said, all in one |
+| `rooms/<room>/<id>.json` | `id`, `room`, `at`, `participants` (the most at a time), `duration_ms`, `bytes`; written last |
+
+`recording.done` has `at` and `participants`, too. Each time the room opens
+makes a new recording. The id of a recorded room may not begin with a dot.
 
 ### 6.2 Streams
 

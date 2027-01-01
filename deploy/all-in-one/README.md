@@ -274,8 +274,11 @@ that is up to you. "Download all" on the page, or `/api/messages/export` for
 a script ([apps/tad-control](../../apps/tad-control/README.md)), gives all of
 them in one zip file.
 
-They stay until you delete them. `MESSAGES_DAYS=30` deletes every message 30
-days after it was left, whether anybody has heard it or not: also those that
+Recordings of rooms are in the same volume, and on the page under Rooms, with
+a "Download all" of their own (`/api/room/recordings/export`).
+
+They stay until you delete them. `MESSAGES_DAYS=30` deletes every message and
+every recording of a room 30 days after it was made, whether anybody has heard it or not: also those that
 are older already when you turn it on, and those a mail server has not taken
 yet. The page says so, and next to a message when it has less than a week
 left. Copies in your mailbox are not touched.

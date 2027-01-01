@@ -43,6 +43,7 @@ typedef struct {
     char                room[64];       /* the room of the PIN */
     tad_role_t          role;           /* as what the PIN lets them in */
     unsigned            host_tries;     /* keys typed in the room */
+    pj_bool_t           telling, told;  /* that the room is recorded */
 
     enum { REC_GREETING, REC_BEEP, REC_ON } rec;        /* record block */
 

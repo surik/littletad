@@ -139,7 +139,9 @@ upload a file.
   one number does for all of them, if its scenario has a "Conference room" step.
   "Copy invitation…" has what the others need. With a PIN of the host, the
   others can wait with music until the host is there, and the room can end when
-  the host leaves. Behind a router, enter your real
+  the host leaves. A room can be recorded: everybody is told before they join,
+  and the recordings are under Rooms. Ask what the law where you live wants
+  besides. Behind a router, enter your real
   number in the account first ("Number people call").
 - **Calls out** ("Call a number…" on a room) are off until `dial_allow` (Nodes, "Config")
   allows numbers; every call costs what your provider

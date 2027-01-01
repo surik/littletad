@@ -282,3 +282,38 @@ func TestExpireFails(t *testing.T) {
 		t.Errorf("left %+v", l)
 	}
 }
+
+// What rooms recorded is kept apart from the messages, in the same way.
+func TestRooms(t *testing.T) {
+	s, dir := store(t)
+	const id = "00000000-0000-0000-0000-0000000000aa"
+	leave(t, dir, "n1", "home", "00000000-0000-0000-0000-0000000000bb", 1000)
+	b := filepath.Join(dir, "n1", "rooms", "family.call", id)
+	put(t, b+".wav", "RIFF")
+	put(t, b+".json", `{"id":"x","room":"family.call","at":1000,"duration_ms":5000,"participants":3}`)
+	r := s.Rooms()
+	l := r.List()
+	if len(l) != 1 || l[0].Mailbox != "family.call" || l[0].ID != id || l[0].Participants != 3 {
+		t.Fatalf("%+v", l)
+	}
+	if len(s.List()) != 1 {
+		t.Errorf("messages: %+v", s.List())
+	}
+	if n := exportName(l[0]); n != "n1/family.call/19700101-000001Z_0000000000aa.wav" {
+		t.Error(n)
+	}
+	for _, room := range []string{"..", ".", "a/b", ""} {
+		if _, err := r.Audio("n1", room, id); !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("room %q: %v", room, err)
+		}
+	}
+	if gone, err := r.Expire(time.UnixMilli(1000).AddDate(0, 0, 8), 7); len(gone) != 1 || err != nil {
+		t.Errorf("expire: %v %v", gone, err)
+	}
+	if len(r.List()) != 0 || len(s.List()) != 1 {
+		t.Error("the wrong one was deleted")
+	}
+	if (*Store)(nil).Rooms().List() != nil {
+		t.Error("no store")
+	}
+}

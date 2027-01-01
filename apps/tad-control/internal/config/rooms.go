@@ -37,6 +37,8 @@ func checkRooms(rooms []proto.Room) error {
 			return fmt.Errorf("%s: 1 to %d people", name, maxRoom)
 		case clash(r.PIN, r.ListenPIN), clash(r.PIN, r.HostPIN), clash(r.ListenPIN, r.HostPIN):
 			return fmt.Errorf("%s: its PINs must differ, and none may begin with another", name)
+		case r.Record && strings.HasPrefix(r.Room, "."):
+			return fmt.Errorf("%s: cannot be recorded, its id begins with a dot", name)
 		case r.HostPIN == "" && (r.WaitForHost || r.EndAfterHost != nil):
 			return fmt.Errorf("%s: give the host a PIN", name)
 		case r.EndAfterHost != nil && (*r.EndAfterHost < 0 || *r.EndAfterHost > 3600):
@@ -298,6 +300,9 @@ func (w Way) Text(r proto.Room) string {
 	wait := ""
 	if r.WaitForHost { // the PIN of the host is not for everybody
 		wait = "\nYou hear music until the host is there.\n"
+	}
+	if r.Record {
+		wait += "\nThe call is recorded.\n"
 	}
 	fmt.Fprintf(&b, "%s\n%s", r.Title(), Spaced(w.Number))
 	for _, k := range w.Keys {

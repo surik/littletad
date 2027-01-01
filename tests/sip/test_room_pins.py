@@ -133,6 +133,8 @@ def test_bad_rooms_are_refused(pins):
         ([{"room": "a", "pin": "1357", "end_after_host_s": 5}], "rooms[0].host_pin: missing"),
         ([{"room": "a", "pin": "1357", "host_pin": "2468", "end_after_host_s": 3601}], "rooms[0].end_after_host_s"),
         ([{"room": "a", "pin": "1357", "host_pin": "2468", "wait_for_host": 1}], "rooms[0].wait_for_host"),
+        ([{"room": "a", "pin": "1357", "record": "always"}], "rooms[0].record: true or false"),
+        ([{"room": "..", "pin": "1357", "record": True}], "rooms[0].room"),
         ({"a": 1}, "rooms: a list"),
     ]:
         r = cp.command("node.configure", conf(rooms))

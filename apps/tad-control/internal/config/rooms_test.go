@@ -152,9 +152,10 @@ func TestInvitation(t *testing.T) {
 		t.Errorf("another room: %+v", w)
 	}
 	// the invitation is for everybody, the PIN of the host is not
-	fam.HostPIN, fam.WaitForHost = "661177", true
+	fam.HostPIN, fam.WaitForHost, fam.Record = "661177", true, true
 	for _, w := range f.Ways("family") {
-		if text := w.Text(fam); strings.Contains(text, "661177") || !strings.Contains(text, "music until the host") {
+		if text := w.Text(fam); strings.Contains(text, "661177") || !strings.Contains(text, "music until the host") ||
+			!strings.Contains(text, "recorded") {
 			t.Errorf("with a host: %q", text)
 		}
 	}

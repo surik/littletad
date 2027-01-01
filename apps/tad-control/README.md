@@ -172,7 +172,8 @@ curl -X POST 'localhost:8080/api/mail/off'                      # deletes the se
 
 Messages stay until they are deleted. With `-messages-days N` (or
 `TAD_MESSAGES_DAYS`) those older than N days are deleted for good, heard or
-not, at the start and then every hour. The page says so, and next to a message
+not, at the start and then every hour; the same goes for recordings of rooms.
+The page says so, and next to a message
 when it has less than a week left; `/api/status` has N as `MessagesDays`.
 
 The last 20 ended calls are on the page. With `-calls FILE` they are still

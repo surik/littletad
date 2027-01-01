@@ -129,6 +129,9 @@ count. If the room waits for its host, the caller hears `wait_host.wav` instead
 of `announce`, then music (`hold.wav`) until the host is there. Your own sounds
 of these names replace them.
 
+If the room is recorded (`record`, same place), the caller hears
+`room_recorded.wav` first, and the PIN of the host does not skip it.
+
 With `by_pin` the caller says which room, by typing its PIN. The rooms and
 their PINs are not in the scenario: the control plane sends them (`rooms` in
 [protocol.md](protocol.md) 3.1; on its page, the tab Rooms), so one number and

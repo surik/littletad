@@ -204,6 +204,7 @@ node-driven calls through their events (S19).
 | C11 | Such a call is given up when it is not answered in time, is taken back, or the room closes meanwhile (CANCEL); it does not outlive its room. A busy or declined call leaves the room as it is. | `test_invite::test_busy_no_answer_and_taken_back`, `test_ringing_stops_when_the_room_closes`, `test_taken_out_of_a_closed_room_is_hung_up` |
 | C12 | One number for many rooms: the caller types a PIN and is in its room, as a speaker or only listening. The control plane sets up the rooms, their PINs and limits (`node.configure`); no PIN may begin with another. Wrong PINs are limited in number, and a PIN is not logged. A change is for those who join later. | `test_room_pins`, `apps/tad-node/tests/unit/test_scenario.c` |
 | C13 | A room can have a host, with a PIN of their own, who gets in even when it is full. The PIN can be typed in the room, too, where the others do not hear it. Until a host is there the others can be kept waiting, with music and without hearing each other. The room can be closed some time after the last host left, unless one comes back. | `test_room_pins` |
+| C14 | A room can be recorded every time, from when two can talk. Everybody is told before they join, and who was not told is not recorded: turned on during a conversation, it begins with the next one. | `test_room_recording` |
 
 ## 8. Recording and streams
 

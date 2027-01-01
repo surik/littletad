@@ -1061,10 +1061,10 @@ static void on_recording(const tad_recording_t *r)
     cJSON_AddStringToObject(d, "file", r->file);
     cJSON_AddNumberToObject(d, "duration_ms", r->duration_ms);
     cJSON_AddNumberToObject(d, "bytes", (double)r->bytes);
-    if (r->note) {                      /* a message left by a caller */
+    if (r->note) {                      /* a message, or a room as set up */
         static const char *const fields[] = { "mailbox", "account", "line",
                                               "caller", "from", "called",
-                                              "at" };
+                                              "at", "participants" };
         for (unsigned i = 0; i < PJ_ARRAY_SIZE(fields); i++) {
             const cJSON *v = cJSON_GetObjectItemCaseSensitive(r->note, fields[i]);
             if (v)
@@ -1331,6 +1331,13 @@ static int parse_rooms(perr_t *e, const cJSON *list, tad_room_conf_t **out,
         if (r->host_pin[0] == '\0' && (r->wait_for_host || r->end_after_host >= 0))
             return cfg_bad(e, "rooms[%u].host_pin: missing, nobody could be "
                            "the host", i);
+        v = cJSON_GetObjectItemCaseSensitive(o, "record");
+        if (v && !cJSON_IsNull(v) && !cJSON_IsBool(v))
+            return cfg_bad(e, "rooms[%u].record: true or false", i);
+        r->record = cJSON_IsTrue(v);
+        if (r->record && r->id[0] == '.')       /* it names a directory */
+            return cfg_bad(e, "rooms[%u].room: cannot be recorded, begins "
+                           "with a dot", i);
         v = cJSON_GetObjectItemCaseSensitive(o, "max_participants");
         if (v && !cJSON_IsNull(v)) {
             if (!cJSON_IsNumber(v) || v->valuedouble != v->valueint ||

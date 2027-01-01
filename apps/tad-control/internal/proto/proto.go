@@ -243,6 +243,7 @@ type Room struct {
 
 	HostPIN      string `json:"host_pin,omitempty"`
 	WaitForHost  bool   `json:"wait_for_host,omitempty"`    // music until a host is there
+	Record       bool   `json:"record,omitempty"`           // callers are told before they join
 	EndAfterHost *int   `json:"end_after_host_s,omitempty"` // seconds; nil: it goes on without
 }
 

@@ -134,11 +134,13 @@ static pj_bool_t file_allowed(tad_session_t *s, const char *name)
     return name[0] != '/' || s->account == NULL || s->account->from_file;
 }
 
-static int play(tad_session_t *s, tad_leg_t leg, const sc_play_t *p,
-                int loop, int kind)
+/* first: a file of ours to play before those of the scenario, or NULL */
+static int play_after(tad_session_t *s, tad_leg_t leg, const char *first,
+                      const sc_play_t *p, int loop, int kind)
 {
     char names[SC_FILES_MAX][256];
-    const char *list[SC_FILES_MAX];
+    const char *all[SC_FILES_MAX + 1] = { first };
+    const char **list = first ? all + 1 : all;
 
     for (unsigned i = 0; i < p->count; i++) {
         sc_expand(p->files[i], &lookup, s, names[i], sizeof(names[i]));
@@ -148,7 +150,14 @@ static int play(tad_session_t *s, tad_leg_t leg, const sc_play_t *p,
         }
         list[i] = names[i];
     }
-    return tad_play_list(s, leg, list, p->count, loop, tag_of(s, kind));
+    return tad_play_list(s, leg, all, p->count + (first != NULL), loop,
+                         tag_of(s, kind));
+}
+
+static int play(tad_session_t *s, tad_leg_t leg, const sc_play_t *p,
+                int loop, int kind)
+{
+    return play_after(s, leg, NULL, p, loop, kind);
 }
 
 static void timer_start(tad_session_t *s, pj_timer_entry *e, unsigned ms,
@@ -596,27 +605,46 @@ static void room_join_now(tad_session_t *s)
         end_call(s, PJSIP_SC_NOT_FOUND);
         return;
     }
+    if (room_records(id) && !ST(s)->told) {
+        /* the PIN of the host cut it short, or the room is a new one */
+        room_announce(s);
+        return;
+    }
     if (room_join(s, id, role_of(s, b), b->muted, b->max_participants) != 0)
         room_full_at(s, b);
 }
 
 /* The announcement, then the room; a full one is not announced first. Who
- * will wait for the host is told so instead. */
+ * will wait for the host is told so instead. That the room is recorded comes
+ * before all that, and nobody gets in without it. */
 static void room_announce(tad_session_t *s)
 {
-    static const char *const wait[] = { "wait_host.wav" };
+    static const sc_play_t wait = { .files = { "wait_host.wav" }, .count = 1 };
+    static const sc_play_t nothing = { .count = 0 };
+    engine_state_t *st = ST(s);
     const sc_block_t *b = current(s);
-    char id[64];
+    const char *first;
+    char id[64], path[256];
+    pj_bool_t waits;
 
     room_of(s, b, id, sizeof(id));
+    first = room_records(id) && !st->told ? ROOM_RECORDED_WAV : NULL;
+    st->telling = first != NULL;
+    waits = room_waits(id, role_of(s, b)) &&
+            tad_sound_path("wait_host.wav", path) == 0;
     if (room_full(id, role_of(s, b)))
         room_full_at(s, b);
-    else if (room_waits(id, role_of(s, b)) &&
-             tad_play_list(s, TAD_LEG_A, wait, 1, 0, tag_of(s, K_ANNOUNCE)) == 0)
+    else if ((first || waits || b->announce.count) &&
+             play_after(s, TAD_LEG_A, first, waits ? &wait : &b->announce, 0,
+                        K_ANNOUNCE) == 0)
         return;
-    else if (b->announce.count == 0 ||
-             play(s, TAD_LEG_A, &b->announce, 0, K_ANNOUNCE) != 0)
+    else if (first == NULL)
         room_join_now(s);
+    else if (play_after(s, TAD_LEG_A, first, &nothing, 0, K_ANNOUNCE) != 0) {
+        PJ_LOG(1, (THIS_FILE, "%s: %s: cannot be told that the room is "
+                   "recorded", s->uuid, b->id));
+        end_call(s, PJSIP_SC_INTERNAL_SERVER_ERROR);
+    }
 }
 
 /* Scenarios from the control plane may call only where dial_allow says;
@@ -666,6 +694,7 @@ static void enter(tad_session_t *s, int i)
     st->block = i;
     st->connected = st->in_invalid = st->asking = PJ_FALSE;
     st->role = TAD_ROLE_SPEAKER;
+    st->telling = st->told = PJ_FALSE;
     st->keys[0] = '\0';
     st->key_count = 0;
     pjsua_cancel_timer(&st->timer);
@@ -797,6 +826,7 @@ static void on_play_done(tad_session_t *s, const tad_event_t *ev)
         }
         break;
     case K_ANNOUNCE:
+        st->told |= st->telling;
         room_join_now(s);
         break;
     default:

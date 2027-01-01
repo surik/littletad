@@ -305,15 +305,15 @@ func TestMessages(t *testing.T) {
 	if w := do(audio(store), "GET", "node=..&mailbox=home&id="+id); w.Code != http.StatusNotFound {
 		t.Errorf("a path: %d", w.Code)
 	}
-	w = do(export(store), "GET", "")
+	w = do(export(store, "messages"), "GET", "")
 	if b := w.Body.Bytes(); w.Code != http.StatusOK || !bytes.HasPrefix(b, []byte("PK")) || !bytes.Contains(b, []byte("RIFF0123456789")) ||
 		w.Header().Get("Content-Type") != "application/zip" || !strings.Contains(w.Header().Get("Content-Disposition"), ".zip") {
 		t.Errorf("export: %d %v", w.Code, w.Header())
 	}
-	if w := do(export(store), "GET", "since=yesterday"); w.Code != http.StatusBadRequest {
+	if w := do(export(store, "messages"), "GET", "since=yesterday"); w.Code != http.StatusBadRequest {
 		t.Errorf("export since yesterday: %d", w.Code)
 	}
-	if w := do(export(nil), "GET", ""); w.Code != http.StatusNotFound {
+	if w := do(export(nil, "messages"), "GET", ""); w.Code != http.StatusNotFound {
 		t.Errorf("export without -recordings: %d", w.Code)
 	}
 	if s := newStatus(reg, store); s.NewMessages != 1 {
@@ -358,7 +358,7 @@ func TestExportBreaksOff(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := httptest.NewServer(export(store))
+	srv := httptest.NewServer(export(store, "messages"))
 	defer srv.Close()
 	r, err := http.Get(srv.URL)
 	if err == nil {
@@ -810,7 +810,7 @@ func TestRooms(t *testing.T) {
 		return w
 	}
 	const form = `{"name":"Family","pin":"482915","listen_pin":"","max_participants":10,` +
-		`"host_pin":"661177","wait_for_host":true,"end_after_host_s":30}`
+		`"host_pin":"661177","wait_for_host":true,"end_after_host_s":30,"record":true}`
 	no = errNoPassword
 	for _, path := range []string{"/api/room", "/api/room/delete?room=family"} {
 		if w := do("POST", path, form); w.Code != 409 {
@@ -851,13 +851,15 @@ func TestRooms(t *testing.T) {
 	s := status{}
 	s.Recent = []node.EndedCall{{ID: "C1", LastRoom: id, Ended: time.Now()}}
 	s.Rooms = []node.Room{{Name: id, Node: "n", Members: []node.CallStatus{{ID: "C2", Role: "speaker", Waiting: true}}}}
+	s.RoomRecordings = []voicemail.Message{{Node: "n", Mailbox: id, ID: "R1", Participants: 3, DurationMS: 61000}}
 	s.addRooms(store.File())
 	var b strings.Builder
 	if err := statusPage.ExecuteTemplate(&b, "content", s); err != nil {
 		t.Fatal(err)
 	}
 	for _, want := range []string{"482915", "<td>Family</td>", "1 in room", `data-roomid="` + id + `"`, "661177",
-		"music until the host is there · ends when the host leaves", "waiting for the host</span>", `data-confirm="End room Family?`} {
+		"music until the host is there · ends when the host leaves", ">recorded</span>", "3 people",
+		"/api/room/recording/audio?node=n&amp;mailbox=" + id + "&amp;id=R1", "waiting for the host</span>", `data-confirm="End room Family?`} {
 		if !strings.Contains(b.String(), want) {
 			t.Errorf("the page lacks %q", want)
 		}

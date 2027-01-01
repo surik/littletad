@@ -30,6 +30,7 @@
  * media comes up (room_member_media). Everything runs on pjsua's thread.
  */
 
+#include <cJSON.h>
 #include <pjsua-lib/pjsua.h>
 
 #include "session.h"
@@ -64,6 +65,9 @@ struct tad_room {
     pjsua_recorder_id   recorder;
     pj_str_t            rec_path;       /* .part.wav while recording */
     char                rec_id[64];
+    pj_bool_t           record;         /* as set up; who joins was told */
+    cJSON              *rec_note;       /* of a recording as set up */
+    unsigned            rec_peak;       /* the most people during it */
 
     pj_hash_entry_buf   hentry;
 };
@@ -80,6 +84,7 @@ typedef struct {
     char        host_pin[ROOM_PIN_MAX + 1];     /* "": none */
     pj_bool_t   wait_for_host;
     int         end_after_host;                 /* seconds; -1: it goes on */
+    pj_bool_t   record;
     unsigned    max;                            /* 0: max_room_members */
 } tad_room_conf_t;
 
@@ -113,6 +118,11 @@ pj_bool_t room_full(const char *id, tad_role_t role);
 
 /* Would somebody who joins id as role wait for the host? */
 pj_bool_t room_waits(const char *id, tad_role_t role);
+
+/* Whether who joins room id will be recorded, and has to be told before: with
+ * the sound file ROOM_RECORDED_WAV. Without that file nothing is recorded. */
+#define ROOM_RECORDED_WAV "room_recorded.wav"
+pj_bool_t room_records(const char *id);
 
 /* The PIN that makes a caller the host of room id; "": there is none. */
 const char *room_host_pin(const char *id);
