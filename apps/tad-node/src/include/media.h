@@ -90,6 +90,9 @@ void tad_dial_cancel(struct tad_session *call);
  * one silently. */
 #define TAD_STOCK_SOUNDS_DIR "/usr/share/littletad/sounds"
 /* Where file is found, by that rule; 0 if it is there. */
+/* The directories of path, without its last part. */
+void tad_make_dirs(char *path);
+
 int  tad_sound_path(const char *file, char path[256]);
 int  tad_play_list(struct tad_session *call, tad_leg_t leg,
                   const char *const files[], unsigned count, pj_bool_t loop,

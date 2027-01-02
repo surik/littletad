@@ -107,6 +107,8 @@ add_library(tad_core STATIC
   src/invite.c
   src/dtmf.c
   src/engine.c
+  src/files.c
+  src/http.c
   src/scenario.c
   src/session.c
   src/media.c
@@ -148,7 +150,9 @@ target_compile_options(tad_core PUBLIC
   -Wall -Wextra -Wno-unused-parameter ${TAD_SANITIZE_FLAGS})
 target_link_options(tad_core PUBLIC ${TAD_SANITIZE_FLAGS})
 
-target_link_libraries(tad_core PUBLIC Pj::pjsua-lib m)
+find_package(CURL 7.87 REQUIRED)     # the control channel
+find_package(OpenSSL REQUIRED)       # checksums; pjproject has it for TLS
+target_link_libraries(tad_core PUBLIC Pj::pjsua-lib CURL::libcurl OpenSSL::Crypto m)
 
 # ---------------------------------------------------------------------------
 # tad-node

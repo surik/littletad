@@ -21,6 +21,7 @@ x-node: &node
   environment: &node-env
     TAD_CONTROL_URL: ws://control:8080/v1/node
     TAD_LOG_FORMAT: ${TAD_LOG_FORMAT:-json}
+    TAD_NODE_TOKEN: ${NODE_TOKEN:-}
     TAD_PUBLIC_ADDR: ${PUBLIC_ADDR:-}
     # a call takes two RTP ports
     TAD_MAX_CALLS: "25"
@@ -45,6 +46,11 @@ services:
       TZ: ${TZ:-}
       # caddy (below) asks for a password: SIP accounts can be changed on the page
       TAD_PAGE_PASSWORD_SET: ${WEB_PASSWORD:+1}${WEB_PASSWORD_HASH:+1}
+      # which nodes may connect: NODE_TOKENS=speedport=TOKEN,home=TOKEN; the
+      # one below then needs its own in NODE_TOKEN
+      TAD_CONTROL_TOKENS: ${NODE_TOKENS:-}
+      # where nodes on other machines connect; then the page can add them
+      TAD_NODES_URL: ${WEB_NODES:+wss://${WEB_DOMAIN:-}/v1/node}
       # messages are deleted after so many days, heard or not; 0: never
       TAD_MESSAGES_DAYS: ${MESSAGES_DAYS:-0}
 
@@ -61,6 +67,8 @@ services:
       WEB_USER: ${WEB_USER:-admin}
       WEB_PASSWORD: ${WEB_PASSWORD:-}
       WEB_PASSWORD_HASH: ${WEB_PASSWORD_HASH:-}
+      # nodes on other machines: README.md, "A node on another machine"
+      WEB_NODES: ${WEB_NODES:-}
     volumes:
       - ./caddy.sh:/caddy.sh:ro
       - caddy-data:/data

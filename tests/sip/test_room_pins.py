@@ -3,13 +3,12 @@
 """Rooms set up beforehand (node.configure rooms, protocol.md 3.1) and the
 room block that asks for their PIN (scenario.md, room).
 """
-import math
 import time
 
 import pytest
 
-from lib import g711
 from lib.controlplane import account
+from lib.rtp import share
 
 USER = "7301"
 BLOCKS = {
@@ -156,21 +155,6 @@ def enter(cp, ua, pin):
     ev = cp.wait_event("call.joined", lambda m: m["call"] == cid, timeout=4)
     assert ev, "not in the room"
     return c, cid, ev["data"]
-
-
-def share(c, freq):
-    """How much of what c hears is a tone of freq: 0 to 1, 0 for silence."""
-    time.sleep(0.4)
-    t0 = time.monotonic()
-    time.sleep(0.6)
-    pcm = [s for t, _, p in list(c.rtp.received) if t >= t0 for s in g711.decode(p)]
-    power = sum(s * s for s in pcm) / max(len(pcm), 1)
-    if power < 100 * 100:
-        return 0.0
-    w = 2 * math.pi * freq / 8000
-    re = sum(s * math.cos(w * i) for i, s in enumerate(pcm)) / len(pcm)
-    im = sum(s * math.sin(w * i) for i, s in enumerate(pcm)) / len(pcm)
-    return 2 * (re * re + im * im) / power
 
 
 HOLD = 1500                             # hold.wav of gen_sounds.py

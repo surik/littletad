@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "accounts.h"
+#include "files.h"
 #include "media.h"
 #include "settings.h"
 #include "voicemail.h"
@@ -39,14 +40,14 @@ pj_bool_t voicemail_full(const char *mailbox, unsigned max)
 {
     char dir[512];
     const struct dirent *e;
-    unsigned n = 0;
+    unsigned n = files_in_mailbox(mailbox);     /* and those still here: */
     DIR *d;
 
     pj_ansi_snprintf(dir, sizeof(dir), "%s/voicemail/%s",
                      settings()->recordings_dir, mailbox);
     d = opendir(dir);
     if (d == NULL)
-        return PJ_FALSE;                /* no message yet */
+        return n >= max;                /* none here yet */
     while ((e = readdir(d)) != NULL) {
         size_t l = strlen(e->d_name);
         n += l > 5 && strcmp(e->d_name + l - 5, ".json") == 0;

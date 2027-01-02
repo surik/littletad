@@ -10,13 +10,18 @@ package node
 
 import (
 	"context"
+	"crypto/sha256"
+	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
+	"slices"
 	"sort"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -36,17 +41,28 @@ type Handler func(ctx context.Context, c *Call)
 // Config of the registry.
 type Config struct {
 	HeartbeatS int
-	// Tokens maps node ids to their tokens. Empty: any node is accepted.
+	// Tokens maps node ids to their tokens. Empty: any node is accepted,
+	// but none that comes through a proxy.
 	Tokens map[string]string
+	// TokenSums are the SHA-256 sums, in hex, of more tokens by node id: those
+	// made on the page, so they change. A node that has one needs it
+	// everywhere; they ask nothing of the others.
+	TokenSums func() map[string]string
 	// Configure is sent to every node right after welcome, unless
 	// ConfigureFor says what a node gets.
 	Configure proto.Configure
 	// ConfigureFor returns the configuration of the node with this id.
 	ConfigureFor func(id string) proto.Configure
-	// Nodes are the nodes expected to connect; the status page reports
-	// the ones that are not connected.
-	Nodes   []string
+	// Nodes lists the nodes expected to connect; the status page reports
+	// the ones that are not connected. nil: none.
+	Nodes   func() []string
 	Handler Handler
+	// Sounds are the owner's sound files, for the nodes that do not see the
+	// directory; nil: there is none.
+	Sounds func() []proto.SoundFile
+	// Mailboxes is how many messages each mailbox of a node has here, for the
+	// nodes that do not keep them; nil: they are not kept here.
+	Mailboxes func(node string) map[string]int
 	// Calls keeps the ended calls; nil: they are gone after a restart.
 	Calls *CallLog
 }
@@ -100,6 +116,13 @@ type Node struct {
 	MaxCalls  int
 	Connected time.Time
 
+	// Remote: it shares no directories with us
+	Remote  bool
+	cfgmu   sync.Mutex                         // one node.configure at a time
+	sounds  []proto.SoundFile                  // of the last one
+	boxes   map[string]int                     // of the last node.mailboxes
+	missing atomic.Pointer[proto.SoundsLoaded] // what it says of them
+
 	reg  *Registry
 	conn *websocket.Conn
 	wmu  sync.Mutex // writes
@@ -126,8 +149,96 @@ type accountState struct {
 	Since time.Time
 }
 
+// admit checks the token of the request before there is a connection: who
+// gets further is sent passwords. A node on the same network may leave it
+// out and has it checked in its hello; one that came through a proxy, so
+// from the internet perhaps, may not, nor be let in where no tokens are set.
+func (r *Registry) admit(req *http.Request) (int, error) {
+	proxied, sums := throughProxy(req), r.tokenSums()
+	if len(r.cfg.Tokens) == 0 {
+		if !proxied {
+			return 0, nil
+		}
+		if len(sums) == 0 {
+			return http.StatusForbidden, errors.New("a node through a proxy needs a token, and none are set (the page's Add node, or TAD_CONTROL_TOKENS)")
+		}
+	}
+	token, ok := strings.CutPrefix(req.Header.Get("Authorization"), "Bearer ")
+	if !ok && !proxied {
+		return 0, nil
+	}
+	known := false
+	for _, t := range r.cfg.Tokens {
+		known = sameToken(t, token) || known
+	}
+	for _, s := range sums {
+		known = hasSum(s, token) || known
+	}
+	if !known {
+		return http.StatusUnauthorized, errors.New("no node has this token")
+	}
+	return 0, nil
+}
+
+func (r *Registry) tokenSums() map[string]string {
+	if r.cfg.TokenSums == nil {
+		return nil
+	}
+	return r.cfg.TokenSums()
+}
+
+// mayBe is whether whoever has this token may be the node with this id. admit
+// only knows that it is the token of some node.
+func (r *Registry) mayBe(id, token string, proxied bool) bool {
+	sum := r.tokenSums()[id]
+	if sameToken(r.cfg.Tokens[id], token) || hasSum(sum, token) {
+		return true
+	}
+	// on our own network, where none are asked for
+	return len(r.cfg.Tokens) == 0 && sum == "" && !proxied
+}
+
+// throughProxy: proxies say for whom they ask. Caddy and most others set the
+// first of these themselves, whatever the client sent.
+func throughProxy(req *http.Request) bool {
+	for _, h := range []string{"X-Forwarded-For", "Forwarded", "X-Real-Ip", "Via"} {
+		if req.Header.Get(h) != "" {
+			return true
+		}
+	}
+	return false
+}
+
+func remoteAddr(req *http.Request) string {
+	if a := req.Header.Get("X-Forwarded-For"); a != "" {
+		return a
+	}
+	return req.RemoteAddr
+}
+
+// sameToken compares in constant time. An empty token is nobody's.
+func sameToken(want, got string) bool {
+	a, b := sha256.Sum256([]byte(want)), sha256.Sum256([]byte(got))
+	return subtle.ConstantTimeCompare(a[:], b[:]) == 1 && want != ""
+}
+
+// hasSum is whether sum is that of token, in hex. "" is that of none.
+func hasSum(sum, token string) bool {
+	return sameToken(sum, TokenSum(token))
+}
+
+// TokenSum is the SHA-256 of a token, in hex.
+func TokenSum(token string) string {
+	return fmt.Sprintf("%x", sha256.Sum256([]byte(token)))
+}
+
 // ServeHTTP accepts a node's control channel.
 func (r *Registry) ServeHTTP(w http.ResponseWriter, req *http.Request) {
+	if code, err := r.admit(req); err != nil {
+		slog.Warn("node refused", "remote", remoteAddr(req), "err", err)
+		http.Error(w, err.Error(), code)
+		return
+	}
 	conn, err := r.upgrader.Upgrade(w, req, nil)
 	if err != nil {
 		slog.Warn("websocket upgrade", "remote", req.RemoteAddr, "err", err)
@@ -137,7 +248,7 @@ func (r *Registry) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 		closeWith(conn, proto.CloseBadProto, "subprotocol "+proto.Subprotocol+" required")
 		return
 	}
-	n, err := r.handshake(conn)
+	n, err := r.handshake(conn, throughProxy(req))
 	if err != nil {
 		slog.Warn("node handshake", "remote", req.RemoteAddr, "err", err)
 		return
@@ -153,7 +264,7 @@ func closeWith(conn *websocket.Conn, code int, text string) {
 	conn.Close()
 }
 
-func (r *Registry) handshake(conn *websocket.Conn) (*Node, error) {
+func (r *Registry) handshake(conn *websocket.Conn, proxied bool) (*Node, error) {
 	conn.SetReadDeadline(time.Now().Add(10 * time.Second))
 	var env proto.Envelope
 	if err := conn.ReadJSON(&env); err != nil {
@@ -169,14 +280,14 @@ func (r *Registry) handshake(conn *websocket.Conn) (*Node, error) {
 		closeWith(conn, proto.CloseBadProto, fmt.Sprintf("protocol %d not supported", h.Proto))
 		return nil, fmt.Errorf("protocol %d", h.Proto)
 	}
-	if len(r.cfg.Tokens) > 0 && r.cfg.Tokens[h.NodeID] != h.Token {
+	if !r.mayBe(h.NodeID, h.Token, proxied) {
 		closeWith(conn, proto.CloseBadAuth, "bad node id or token")
 		return nil, fmt.Errorf("node %q: bad token", h.NodeID)
 	}
 
 	n := &Node{
 		ID: h.NodeID, Version: h.Version, MaxCalls: h.Capacity.MaxCalls,
-		Connected: time.Now(), reg: r, conn: conn,
+		Connected: time.Now(), reg: r, conn: conn, Remote: h.Files == proto.FilesRemote,
 		pending:  map[string]chan *proto.Envelope{},
 		calls:    map[string]*Call{},
 		accounts: map[string]accountState{},
@@ -199,6 +310,12 @@ func (r *Registry) handshake(conn *websocket.Conn) (*Node, error) {
 	r.mu.Unlock()
 	if old != nil {
 		closeWith(old.conn, proto.CloseReplaced, "replaced by a new connection")
+	}
+	// its token was taken back just now, and Disconnect has not seen it yet
+	if !r.mayBe(h.NodeID, h.Token, proxied) {
+		r.forget(n)
+		closeWith(conn, proto.CloseBadAuth, "bad node id or token")
+		return nil, fmt.Errorf("node %q: bad token", h.NodeID)
 	}
 
 	conn.SetReadDeadline(time.Time{})
@@ -236,7 +353,7 @@ func (n *Node) run() {
 
 	// configure in the background: the reader below delivers the ack
 	go func() {
-		if err := n.command(context.Background(), "node.configure", "", n.reg.configFor(n.ID)); err != nil {
+		if err := n.configure(context.Background()); err != nil {
 			slog.Error("configure", "node", n.ID, "err", err)
 		}
 	}()
@@ -252,11 +369,7 @@ func (n *Node) run() {
 
 	close(n.done)
 	n.conn.Close()
-	n.reg.mu.Lock()
-	if n.reg.nodes[n.ID] == n {
-		delete(n.reg.nodes, n.ID)
-	}
-	n.reg.mu.Unlock()
+	n.reg.forget(n)
 	n.cmu.Lock()
 	for _, c := range n.calls {
 		c.end()
@@ -335,6 +448,19 @@ func (n *Node) event(env *proto.Envelope) {
 		n.accounts[env.Acct] = accountState{r, time.Now()}
 		n.amu.Unlock()
 		return
+	case "node.sounds":
+		var s proto.SoundsLoaded
+		if json.Unmarshal(env.Data, &s) != nil {
+			return
+		}
+		n.missing.Store(&s)
+		for _, m := range s.Missing {
+			slog.Warn("sound not loaded", "node", n.ID, "file", m.File, "err", m.Error)
+		}
+		if len(s.Missing) == 0 {
+			slog.Info("sounds loaded", "node", n.ID, "files", s.Files)
+		}
+		return
 	case "node.drained":
 		slog.Info("node drained", "node", n.ID)
 		n.drained.Store(true)
@@ -380,6 +506,94 @@ func (r *Registry) Node(id string) *Node {
 	return r.nodes[id]
 }
 
+func (r *Registry) forget(n *Node) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.nodes[n.ID] == n {
+		delete(r.nodes, n.ID)
+	}
+}
+
+// Disconnect ends the connection of a node whose token has been taken back. It
+// does not try again with that one; its calls go on.
+func (r *Registry) Disconnect(id string) {
+	if n := r.Node(id); n != nil {
+		r.forget(n)
+		closeWith(n.conn, proto.CloseBadAuth, "the token is no longer valid")
+	}
+}
+
+// configure sends the node its configuration as it is now.
+func (n *Node) configure(ctx context.Context) error {
+	n.cfgmu.Lock()
+	defer n.cfgmu.Unlock()
+	c := n.reg.configFor(n.ID)
+	if n.Remote && n.reg.cfg.Sounds != nil {
+		c.Sounds = n.reg.cfg.Sounds()
+	}
+	// first, or a full mailbox takes calls for a moment
+	n.syncMailboxes(ctx)
+	err := n.command(ctx, "node.configure", "", c)
+	if err == nil {
+		n.sounds = c.Sounds
+	}
+	return err
+}
+
+// syncMailboxes tells the node what is in its mailboxes, if that has changed;
+// n.cfgmu is held.
+func (n *Node) syncMailboxes(ctx context.Context) {
+	if !n.Remote || n.reg.cfg.Mailboxes == nil {
+		return
+	}
+	boxes := n.reg.cfg.Mailboxes(n.ID)
+	if boxes == nil || n.boxes != nil && maps.Equal(n.boxes, boxes) {
+		return
+	}
+	if err := n.command(ctx, "node.mailboxes", "", map[string]any{"mailboxes": boxes}); err != nil {
+		slog.Error("mailboxes", "node", n.ID, "err", err)
+		return
+	}
+	n.boxes = boxes
+}
+
+// SyncFiles tells the nodes that share no directories with us what has changed
+// in them: the owner's sounds, whether on the page or by hand, and how many
+// messages there are.
+func (r *Registry) SyncFiles(ctx context.Context) {
+	for _, n := range r.remotes() {
+		n.cfgmu.Lock()
+		n.syncMailboxes(ctx)
+		n.cfgmu.Unlock()
+		if r.cfg.Sounds == nil {
+			continue
+		}
+		n.cfgmu.Lock()
+		old := n.sounds
+		n.cfgmu.Unlock()
+		// nil: the first configuration has not been taken yet
+		if old == nil || slices.Equal(old, r.cfg.Sounds()) {
+			continue
+		}
+		if err := n.configure(ctx); err != nil {
+			slog.Error("sounds", "node", n.ID, "err", err)
+		}
+	}
+}
+
+// remotes are the connected nodes that share no directories with us.
+func (r *Registry) remotes() []*Node {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var out []*Node
+	for _, n := range r.nodes {
+		if n.Remote {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
 // Reconfigure sends node.configure again to the connected nodes, all of
 // them or the one with id only, after their configuration changed. It
 // returns the nodes that took it and the refusals by node.
@@ -395,7 +609,7 @@ func (r *Registry) Reconfigure(ctx context.Context, id string) (ok []string, ref
 	sort.Slice(nodes, func(i, j int) bool { return nodes[i].ID < nodes[j].ID })
 	refused = map[string]error{}
 	for _, n := range nodes {
-		if err := n.command(ctx, "node.configure", "", r.configFor(n.ID)); err != nil {
+		if err := n.configure(ctx); err != nil {
 			refused[n.ID] = err
 			continue
 		}

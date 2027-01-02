@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 Yury Gargay
+# SPDX-License-Identifier: MIT-0
+# For run.sh: nothing published on the host, Caddy under its name on the
+# network of the nodes elsewhere, and a copy of accounts.json the page can change.
+services:
+  control:
+    volumes: ["${CONFIG:?}:/etc/littletad"]
+  caddy:
+    ports: !reset []
+    networks:
+      default:
+      world: {aliases: [pbx.internal]}
+  speedport:
+    ports: !reset []
+networks:
+  world: {external: true, name: "${WORLD:?}"}

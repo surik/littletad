@@ -18,7 +18,7 @@ ARG SANITIZE
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
       build-essential cmake ninja-build patch pkg-config \
-      libssl-dev libopus-dev uuid-dev tzdata \
+      libssl-dev libcurl4-openssl-dev libopus-dev uuid-dev tzdata \
  && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /src
@@ -52,7 +52,8 @@ FROM debian:trixie-slim AS base
 ARG SANITIZE
 
 RUN apt-get update \
- && apt-get install -y --no-install-recommends libssl3t64 libopus0 libuuid1 tzdata \
+ && apt-get install -y --no-install-recommends libssl3t64 libcurl4t64 \
+      ca-certificates libopus0 libuuid1 tzdata \
  && if [ "$SANITIZE" = "ON" ]; then \
       apt-get install -y --no-install-recommends libasan8 libubsan1; fi \
  && rm -rf /var/lib/apt/lists/* \

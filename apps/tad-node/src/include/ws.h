@@ -4,7 +4,9 @@
 #define TAD_WS_H
 
 /*
- * WebSocket client (RFC 6455) on pjlib sockets, text messages only, no TLS.
+ * WebSocket client (RFC 6455), text messages only. libcurl makes the
+ * connection, for wss:// with TLS, where the server's certificate and the
+ * name in it are always checked.
  *
  * The client runs in its own thread: it connects, keeps the connection
  * alive with pings and reconnects with exponential backoff and jitter
@@ -19,6 +21,8 @@
 
 typedef struct ws_client ws_client_t;
 
+#define WS_CLOSE_BAD_AUTH 4001
+
 typedef struct {
     /* connected and upgraded */
     void      (*on_open)(ws_client_t *ws, void *user);
@@ -26,16 +30,20 @@ typedef struct {
     void      (*on_message)(ws_client_t *ws, const char *text, size_t len,
                             void *user);
     /* the connection is gone (or never came up). code: the peer's close
-     * code, or 1006 when there was none. Return PJ_FALSE to stop
+     * code, WS_CLOSE_BAD_AUTH when it answered 401, or 1006 when there was
+     * none. Return PJ_FALSE to stop
      * reconnecting. */
     pj_bool_t (*on_close)(ws_client_t *ws, int code, void *user);
 } ws_callbacks_t;
 
 typedef struct {
-    const char *url;            /* ws://host[:port][/path] */
+    const char *url;            /* ws:// or wss://host[:port][/path] */
     const char *subprotocol;    /* Sec-WebSocket-Protocol, may be NULL */
     unsigned    ping_s;         /* ping interval; 3 intervals of silence
                                  * drop the connection. 0: no pings */
+    const char *token;          /* Authorization: Bearer, may be NULL */
+    const char *ca;             /* PEM file with the CAs to trust in place
+                                 * of the system's, may be NULL */
 } ws_config_t;
 
 /* Start the client thread. The strings in cfg are copied. */
@@ -62,9 +70,9 @@ enum {
 
 #define WS_MAX_MESSAGE (1024 * 1024)
 
-/* Split ws://host[:port][/path]. 0 on success. */
-int ws_parse_url(const char *url, char *host, size_t host_size, int *port,
-                 char *path, size_t path_size);
+/* Split ws://host[:port][/path], or wss://. 0 on success. */
+int ws_parse_url(const char *url, int *tls, char *host, size_t host_size,
+                 int *port, char *path, size_t path_size);
 
 /* Sec-WebSocket-Accept for a Sec-WebSocket-Key: base64(SHA-1(key + GUID)).
  * out gets 28 characters and a NUL. */

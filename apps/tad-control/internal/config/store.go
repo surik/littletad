@@ -46,8 +46,8 @@ func Open(path string) (*Store, error) {
 // accounts, and the ready-made answering machine next to it, for the first
 // account made on the page. It reports whether it did.
 func Create(path, id string) (bool, error) {
-	if !reName.MatchString(id) {
-		return false, fmt.Errorf("node id %q: letters, digits and . _ - only", id)
+	if err := checkNodeID(id); err != nil {
+		return false, err
 	}
 	if _, err := os.Lstat(path); err == nil || !errors.Is(err, os.ErrNotExist) {
 		return false, err
@@ -166,6 +166,7 @@ func (s *Store) Node(id string) ([]byte, error, error) {
 	if !ok {
 		return nil, nil, os.ErrNotExist
 	}
+	n.TokenSHA256 = "" // SetNode keeps it
 	for i := range n.Accounts {
 		if n.Accounts[i].Password != "" {
 			n.Accounts[i].Password = Mask
@@ -177,7 +178,7 @@ func (s *Store) Node(id string) ([]byte, error, error) {
 
 // SetNode replaces the part of the accounts file for node id. A password
 // given as Mask is the one the account has in the file, unless its server is
-// another one now.
+// another one now. The node's token stays as it is.
 func (s *Store) SetNode(id string, b []byte) (*Change, error) {
 	dec := json.NewDecoder(bytes.NewReader(b))
 	dec.DisallowUnknownFields()
@@ -205,6 +206,7 @@ func (s *Store) SetNode(id string, b []byte) (*Change, error) {
 				return fmt.Errorf("account %q: %s is the password of an account the file has; give the password", a.Account, Mask)
 			}
 		}
+		n.TokenSHA256 = was.TokenSHA256
 		*was = n
 		return nil
 	})

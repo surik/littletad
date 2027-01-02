@@ -17,6 +17,7 @@
 #include <pjsua-lib/pjsua.h>
 #include <cJSON.h>
 
+#include "files.h"
 #include "accjson.h"
 #include "accounts.h"
 #include "engine.h"
@@ -1171,6 +1172,8 @@ static void send_heartbeat(void)
     cJSON_AddNumberToObject(d, "rooms", room_count());
     cJSON_AddNumberToObject(d, "streams", 0);
     cJSON_AddNumberToObject(d, "recordings", recordings_running());
+    if (settings()->files_remote)
+        cJSON_AddNumberToObject(d, "waiting", files_waiting());
     if (cpu >= 0 && node.hb_cpu_us >= 0 && now > node.hb_wall_ms &&
         node.hb_wall_ms > 0) {
         double load = (double)(cpu - node.hb_cpu_us) /
@@ -1493,7 +1496,8 @@ static int conf_parse(perr_t *e, const cJSON *data, conf_t *c)
             c->dial_allow_cnt++;
         }
     }
-    return 0;
+    return files_check(cJSON_GetObjectItemCaseSensitive(data, "sounds"), e->err,
+                       e->errlen);
 }
 
 static void node_configure(const char *id, cJSON *data)
@@ -1536,6 +1540,7 @@ static void node_configure(const char *id, cJSON *data)
         node.dial_allow_cnt = c.dial_allow_cnt;
         c.dial_allow_cnt = 0;           /* now owned by node */
     }
+    files_want(cJSON_GetObjectItemCaseSensitive(data, "sounds"));
     conf_release(&c);
     PJ_LOG(3, (THIS_FILE, "configured: %u account(s), %u room(s) from the control "
                "plane, call limit %u", c.account_cnt, c.room_cnt,
@@ -1559,6 +1564,13 @@ static void on_cmd(cJSON *msg)
     }
     if (strcmp(op->valuestring, "node.configure") == 0) {
         node_configure(ids, data);
+        return;
+    }
+    if (strcmp(op->valuestring, "node.mailboxes") == 0) {
+        if (files_mailboxes(cJSON_GetObjectItemCaseSensitive(data, "mailboxes")) != 0)
+            reply(ids, "bad_request", "mailboxes: an object");
+        else
+            reply(ids, NULL, NULL);
         return;
     }
     if (strcmp(op->valuestring, "node.drain") == 0) {
@@ -1687,6 +1699,8 @@ static void send_hello(void)
     cJSON_AddStringToObject(d, "node_id", node.node_id);
     cJSON_AddStringToObject(d, "token", node.token);
     cJSON_AddStringToObject(d, "version", tad_version);
+    cJSON_AddStringToObject(d, "files",
+                            settings()->files_remote ? "remote" : "shared");
     cap = cJSON_AddObjectToObject(d, "capacity");
     cJSON_AddNumberToObject(cap, "max_calls", node_call_limit());
     calls = cJSON_AddArrayToObject(d, "calls");
@@ -1718,10 +1732,11 @@ static void on_welcome(cJSON *msg)
     backlog_flush();
     send_registrations();
     heartbeat_start();
+    files_online(PJ_TRUE);
 }
 
 /* Deferred work items from the WebSocket thread. */
-enum { DEF_OPEN, DEF_MESSAGE, DEF_CLOSED };
+enum { DEF_OPEN, DEF_MESSAGE, DEF_CLOSED, DEF_SOUNDS };
 typedef struct { int what; cJSON *msg; } deferred_t;
 
 static void run_deferred(void *arg)
@@ -1741,11 +1756,19 @@ static void run_deferred(void *arg)
     case DEF_CLOSED:
         if (node.welcomed)
             PJ_LOG(3, (THIS_FILE, "control plane disconnected"));
+        files_online(PJ_FALSE);
         node.welcomed = PJ_FALSE;
         heartbeat_stop();
         /* calls waiting for a decision cannot get one now */
         session_foreach(&undecided_fallback, NULL);
         break;
+    case DEF_SOUNDS: {                  /* node.sounds (files.h) */
+        cJSON *data, *m = event_new("node.sounds", NULL, NULL, &data);
+        cJSON_ReplaceItemInObjectCaseSensitive(m, "data", d->msg);
+        d->msg = NULL;
+        send_event(m, PJ_FALSE);
+        break;
+    }
     case DEF_MESSAGE: {
         const cJSON *kind = cJSON_GetObjectItemCaseSensitive(d->msg, "kind");
         if (!cJSON_IsString(kind))
@@ -1781,6 +1804,11 @@ static void defer(int what, cJSON *msg)
 
 /* ---- WebSocket callbacks (WebSocket thread) -------------------------------- */
 
+static void sounds_loaded(cJSON *data)     /* thread of files.c */
+{
+    defer(DEF_SOUNDS, data);
+}
+
 static void ws_open(ws_client_t *ws, void *user)
 {
     defer(DEF_OPEN, NULL);
@@ -1802,7 +1830,7 @@ static pj_bool_t ws_closed(ws_client_t *ws, int code, void *user)
 {
     defer(DEF_CLOSED, NULL);
     switch (code) {
-    case 4001:
+    case WS_CLOSE_BAD_AUTH:
         PJ_LOG(1, (THIS_FILE, "control plane refused node id or token"));
         return PJ_FALSE;
     case 4002:
@@ -1829,7 +1857,7 @@ int remote_start(void)
     const char *url = s->control_url;
     const char *id = s->node_id;
     const char *token = s->node_token;
-    ws_config_t cfg = { url, SUBPROTOCOL, 10 };
+    ws_config_t cfg = { url, SUBPROTOCOL, 10, token, s->control_ca };
     ws_callbacks_t cb = { ws_open, ws_message, ws_closed };
 
     static const tad_room_observer_t room_obs = {
@@ -1841,6 +1869,8 @@ int remote_start(void)
     tad_set_recording_observer(&on_recording);
     if (url == NULL || url[0] == '\0')
         return 0;
+    if (files_start(&sounds_loaded) != 0)
+        return -1;
     pj_ansi_strxcpy(node.node_id, id && id[0] ? id : "node", sizeof(node.node_id));
     pj_ansi_strxcpy(node.token, token ? token : "", sizeof(node.token));
     if (ws_start(pjsua_get_pool_factory(), &cfg, &cb, NULL, &node.ws)
@@ -1856,6 +1886,7 @@ void remote_stop(void)
 {
     ws_client_t *ws = node.ws;
 
+    files_stop();
     if (ws == NULL)
         return;
     node.ws = NULL;

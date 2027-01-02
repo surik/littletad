@@ -163,3 +163,18 @@ class RtpStream:
             pt = data[1] & 0x7F
             cc = data[0] & 0x0F
             self.received.append((time.monotonic(), pt, data[12 + 4 * cc:]))
+
+
+def share(c, freq):
+    """How much of what c hears is a tone of freq: 0 to 1, 0 for silence."""
+    time.sleep(0.4)
+    t0 = time.monotonic()
+    time.sleep(0.6)
+    pcm = [s for t, _, p in list(c.rtp.received) if t >= t0 for s in g711.decode(p)]
+    power = sum(s * s for s in pcm) / max(len(pcm), 1)
+    if power < 100 * 100:
+        return 0.0
+    w = 2 * math.pi * freq / 8000
+    re = sum(s * math.cos(w * i) for i, s in enumerate(pcm)) / len(pcm)
+    im = sum(s * math.sin(w * i) for i, s in enumerate(pcm)) / len(pcm)
+    return 2 * (re * re + im * im) / power

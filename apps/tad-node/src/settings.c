@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include <unistd.h>
 
 #include <pjlib.h>
 
@@ -45,6 +46,7 @@ void settings_defaults(tad_settings_t *s)
     s->transports = TAD_TP_UDP;
     strcpy(s->recordings_dir, "./");
     strcpy(s->sounds_dir, "/var/lib/littletad/sounds");
+    strcpy(s->cache_dir, "/var/lib/littletad/cache");
     s->room_size = 10;
     s->rtcp_timeout = 30;
     s->rtp_min = 4000;
@@ -198,12 +200,18 @@ static int j_text(jerr_t *e, const cJSON *o, const char *where,
     return 0;
 }
 
+static int parse_files(const char *v, pj_bool_t *remote)
+{
+    *remote = strcmp(v, "remote") == 0;
+    return *remote || strcmp(v, "shared") == 0 ? 0 : -1;
+}
+
 static int read_node(tad_settings_t *s, const cJSON *n, jerr_t *e)
 {
     static const char *const keys[] = {
-        "id", "control_url", "log_level", "log_format", "max_calls",
+        "id", "control_url", "control_ca", "log_level", "log_format", "max_calls",
         "threads", "bind", "port", "transport", "public_addr", "vad",
-        "recordings_dir", "sounds_dir", "max_room_members", "rtcp_timeout_s", "rtp_ports",
+        "recordings_dir", "sounds_dir", "files", "cache_dir", "max_room_members", "rtcp_timeout_s", "rtp_ports",
         "timers", NULL };
     static const char *const timer_keys[] = { "t1", "t2", "t4", NULL };
     const cJSON *v;
@@ -216,6 +224,7 @@ static int read_node(tad_settings_t *s, const cJSON *n, jerr_t *e)
     if (only_keys(e, n, "node", keys) ||
         j_text(e, n, "node", "id", s->node_id, sizeof(s->node_id)) ||
         j_text(e, n, "node", "control_url", s->control_url, sizeof(s->control_url)) ||
+        j_text(e, n, "node", "control_ca", s->control_ca, sizeof(s->control_ca)) ||
         j_uint(e, n, "node", "log_level", 0, 6, &level) ||
         j_uint(e, n, "node", "max_calls", 1, 100000, &s->max_calls) ||
         j_uint(e, n, "node", "threads", 0, 64, &s->sip_threads) ||
@@ -224,6 +233,7 @@ static int read_node(tad_settings_t *s, const cJSON *n, jerr_t *e)
         j_text(e, n, "node", "public_addr", s->public_addr, sizeof(s->public_addr)) ||
         j_text(e, n, "node", "recordings_dir", s->recordings_dir, sizeof(s->recordings_dir)) ||
         j_text(e, n, "node", "sounds_dir", s->sounds_dir, sizeof(s->sounds_dir)) ||
+        j_text(e, n, "node", "cache_dir", s->cache_dir, sizeof(s->cache_dir)) ||
         j_uint(e, n, "node", "max_room_members", 1, 1000, &s->room_size) ||
         j_uint(e, n, "node", "rtcp_timeout_s", 0, 3600, &s->rtcp_timeout))
         return -1;
@@ -234,6 +244,11 @@ static int read_node(tad_settings_t *s, const cJSON *n, jerr_t *e)
         return -1;
     if (t && (s->log_format = tad_log_format(t)) < 0)
         return fail(e->err, e->errlen, "node.log_format: text or json");
+    t = j_string(e, n, "node", "files", &bad);
+    if (bad)
+        return -1;
+    if (t && parse_files(t, &s->files_remote) != 0)
+        return fail(e->err, e->errlen, "node.files: shared or remote");
     t = j_string(e, n, "node", "transport", &bad);
     if (bad)
         return -1;
@@ -481,6 +496,7 @@ int settings_read_env(tad_settings_t *s, char *err, size_t errlen)
     unsigned level = (unsigned)s->log_level;
 
     if (env_text("TAD_CONTROL_URL", s->control_url, sizeof(s->control_url), err, errlen) ||
+        env_text("TAD_CONTROL_CA", s->control_ca, sizeof(s->control_ca), err, errlen) ||
         env_text("TAD_NODE_ID", s->node_id, sizeof(s->node_id), err, errlen) ||
         env_text("TAD_NODE_TOKEN", s->node_token, sizeof(s->node_token), err, errlen) ||
         env_uint("TAD_SIP_PORT", 1, 65535, &s->sip_port, err, errlen) ||
@@ -489,6 +505,7 @@ int settings_read_env(tad_settings_t *s, char *err, size_t errlen)
         env_uint("TAD_MAX_CALLS", 1, 100000, &s->max_calls, err, errlen) ||
         env_text("TAD_RECORDINGS_DIR", s->recordings_dir, sizeof(s->recordings_dir), err, errlen) ||
         env_text("TAD_SOUNDS_DIR", s->sounds_dir, sizeof(s->sounds_dir), err, errlen) ||
+        env_text("TAD_CACHE_DIR", s->cache_dir, sizeof(s->cache_dir), err, errlen) ||
         env_uint("TAD_LOG_LEVEL", 0, 6, &level, err, errlen))
         return -1;
     s->log_level = (int)level;
@@ -496,6 +513,10 @@ int settings_read_env(tad_settings_t *s, char *err, size_t errlen)
     v = env("TAD_LOG_FORMAT");
     if (v && (s->log_format = tad_log_format(v)) < 0)
         return fail(err, errlen, "TAD_LOG_FORMAT=\"%s\": text or json", v);
+
+    v = env("TAD_FILES");
+    if (v && parse_files(v, &s->files_remote) != 0)
+        return fail(err, errlen, "TAD_FILES=\"%s\": shared or remote", v);
 
     v = env("TAD_SIP_TRANSPORT");
     if (v && parse_transports(v, &s->transports) != 0)
@@ -547,8 +568,21 @@ int settings_read_env(tad_settings_t *s, char *err, size_t errlen)
                         "node.rtp_ports)", s->rtp_min, s->rtp_max, ports,
                         s->max_calls);
     }
-    if (s->control_url[0] && strncmp(s->control_url, "ws://", 5) != 0)
-        return fail(err, errlen, "TAD_CONTROL_URL=\"%s\": expected ws://host:port/path",
-                    s->control_url);
+    if (s->control_url[0] && strncmp(s->control_url, "ws://", 5) != 0 &&
+        strncmp(s->control_url, "wss://", 6) != 0)
+        return fail(err, errlen, "TAD_CONTROL_URL=\"%s\": expected "
+                    "ws://host:port/path or wss://host/path", s->control_url);
+    if (s->control_ca[0] && access(s->control_ca, R_OK) != 0)
+        return fail(err, errlen, "TAD_CONTROL_CA: cannot read %s",
+                    s->control_ca);
+    for (const char *c = s->node_token; *c; c++)    /* it goes into a header */
+        if ((unsigned char)*c < 0x20 || *c == 0x7f)
+            return fail(err, errlen, "TAD_NODE_TOKEN: a control character in it");
+    for (const char *c = s->node_id; *c; c++)       /* so does this */
+        if ((unsigned char)*c < 0x20 || *c == 0x7f)
+            return fail(err, errlen, "TAD_NODE_ID: a control character in it");
+    if (s->files_remote && !s->control_url[0])
+        return fail(err, errlen, "TAD_FILES=remote (or node.files) needs "
+                    "TAD_CONTROL_URL");
     return 0;
 }

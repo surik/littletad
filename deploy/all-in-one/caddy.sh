@@ -8,6 +8,8 @@
 #                   (port 80 must reach it too; compose.public.yaml); needs a password
 #   WEB_PASSWORD or WEB_PASSWORD_HASH (caddy hash-password): basic auth,
 #                   user WEB_USER (default admin)
+#   WEB_NODES=1     nodes on other machines may connect (wss://d/v1/node), with
+#                   the tokens of TAD_CONTROL_TOKENS; needs WEB_DOMAIN
 # TAD_LOG_FORMAT=json (default) or text.
 set -eu
 die() { echo "caddy: $*" >&2; exit 2; }
@@ -45,6 +47,16 @@ if [ -n "${WEB_DOMAIN:-}" ]; then
   site="$WEB_DOMAIN"
   globals="${WEB_EMAIL:+email $WEB_EMAIL}"
 fi
+nodes="respond 404"
+case "${WEB_NODES:-}" in
+  "") ;;
+  1) [ -n "${WEB_DOMAIN:-}" ] || die "WEB_NODES: nodes get passwords over this connection, so it needs HTTPS: set WEB_DOMAIN"
+     # no password here, so the header: nothing of the page, however the path is written
+     nodes="reverse_proxy control:8080 {
+			header_up X-Tad-Nodes-Only 1
+		}" ;;
+  *) die "WEB_NODES=$WEB_NODES: 1, or nothing" ;;
+esac
 auth=""
 if [ -n "$hash" ]; then
   auth="basic_auth {
@@ -59,10 +71,10 @@ cat > /tmp/Caddyfile <<CADDY
 	$log
 }
 $site {
-	# the nodes' control channel stays on the stack's network
+	# the nodes' control channel: on the stack's network only, or WEB_NODES
 	@node path /v1/node /v1/node/*
 	handle @node {
-		respond 404
+		$nodes
 	}
 	handle /healthz {
 		reverse_proxy control:8080

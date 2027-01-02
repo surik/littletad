@@ -27,9 +27,9 @@ Two channels:
 - Inbound calls reach a node only through its own SIP registrations at the
   customer's SIP provider. The control plane tells the node what to
   register.
-- The control plane and the nodes live in one private network. The control
-  channel is plain `ws://`; TLS (`wss://`) comes later and changes nothing
-  in the messages.
+- The control channel is plain `ws://` in a private network, and `wss://`
+  (TLS) everywhere else: passwords of SIP accounts go through it. The messages
+  are the same.
 - One control plane endpoint per node. Several control plane instances
   behind a load balancer are a later concern: the node sticks to the
   connection it has.
@@ -41,7 +41,16 @@ Two channels:
 The node connects; the control plane never connects to the node.
 
 - URL: from the environment, `TAD_CONTROL_URL`, for example
-  `ws://control:8080/v1/node`.
+  `ws://control:8080/v1/node` or `wss://pbx.example.org/v1/node`. With `wss://`
+  the node checks the server's certificate and the name in it, against the
+  CAs of the system or those in `TAD_CONTROL_CA`; it cannot be told not to.
+- Token: `Authorization: Bearer TOKEN` in the request, if the node has one.
+  The control plane answers 401 to a token it does not know, before there is a
+  connection. A request that came through a proxy (it has `X-Forwarded-For`
+  or the like) has to have one: 401 without, and 403 if the control plane
+  has no tokens set. Without a proxy it may be left out; `hello` has it
+  too, and there it has to be the one of that `node_id`. A proxy in front of
+  the control plane must set one of these headers.
 - WebSocket subprotocol: `tad-control.1` (`Sec-WebSocket-Protocol`).
 - One JSON object per text frame, UTF-8. Binary frames are not used and
   close the connection with 1003.
@@ -56,7 +65,7 @@ Close codes used by the control plane:
 
 | Code | Meaning | Node does |
 |---|---|---|
-| 4001 | bad `node_id` or token | logs an error and stops reconnecting until it is restarted; goes on with the accounts it has, as in 2.8 |
+| 4001, and HTTP 401 | bad `node_id` or token | logs an error and stops reconnecting until it is restarted; goes on with the accounts it has, as in 2.8 |
 | 4002 | protocol version not supported | same as 4001 |
 | 4003 | another connection with the same `node_id` took over | stops reconnecting |
 | 1001 | control plane going away (restart) | reconnects |
@@ -132,6 +141,7 @@ Ids:
 ```json
 {"kind": "hello",
  "data": {"proto": 1, "node_id": "n-7f3a", "token": "…", "version": "0.10.0",
+          "files": "shared",
           "capacity": {"max_calls": 200},
           "calls": [{"call": "0193b6e2-…", "account": "acc-1", "driver": "node",
                      "state": "active", "from": "<sip:anna@example.com>",
@@ -142,6 +152,8 @@ Ids:
 
 - `node_id` and `token` come from the environment (`TAD_NODE_ID`,
   `TAD_NODE_TOKEN`), set when the node is deployed.
+- `files`: `remote` if the node shares no directories with the control plane
+  (3.5), else `shared`, as when it is missing.
 - `calls`: calls alive on the node right now. Empty after a fresh start;
   after a reconnect it lets the control plane resync its state. A call has
   what `call.incoming` said of it (`line`, `called`, `caller`, `ext`, `from`,
@@ -242,7 +254,7 @@ the same configuration twice changes nothing.
    "incoming_timeout_ms": 2000,
    "fallback": {"action": "reject", "code": 503},
    "orphan_timeout_s": 0,
-   "sounds": {"dir": "/var/lib/littletad/sounds"}}}
+   "sounds": [{"file": "greeting.wav", "sha256": "…", "bytes": 84044}]}}
 ```
 
 - `accounts[].account`: the control plane's id for the account (letters,
@@ -343,6 +355,10 @@ the same configuration twice changes nothing.
   `call.join` has to tell the caller itself.
 - Passwords and PINs travel in clear text on the private network until TLS is on.
 
+- `sounds`: the owner's sound files, for a node with `"files": "remote"` (3.5);
+  all of them, at most 1000. An empty list deletes what the node has loaded,
+  none at all leaves it. Names are relative, and no part of one is empty or begins with a dot.
+
 The `ack` comes once the configuration is valid and applied; registrations
 then run on their own and report through `account.registration`. An
 invalid configuration is rejected as a whole with `bad_request` and a
@@ -373,6 +389,7 @@ the node is replaced.
 |---|---|---|
 | `account.registration` | target `account`; `state` (`registered`, `failed`, `unregistered`), `code` (last SIP status, 408 for no answer), `expires_s` (when registered) | registration state or code changed; not repeated on a refresh that changes nothing. After `welcome` the node sends the current state of every account that has one, so a control plane that reconnects learns it. Accounts of the node's file report too, with their user part as id |
 | `node.drained` | | the last call ended after `node.drain` |
+| `node.sounds` | `files` (how many are to be there), `missing` (list of `file`, `error`) | the node went through the `sounds` of 3.1; again after each new try |
 
 ### 3.4 `heartbeat`
 
@@ -388,7 +405,54 @@ Sent every `heartbeat_s` seconds:
 `welcome`. `calls` counts calls of all accounts, local ones included;
 `rooms` counts rooms with at least one member; `cpu` is the process CPU
 time used in the last interval divided by its length (may be above 1 with
-several threads) and may be absent where it cannot be measured.
+several threads) and may be absent where it cannot be measured. A node with
+`"files": "remote"` has `waiting`, too: how many recordings it has not sent yet (3.5).
+
+### 3.5 Files of a node that shares no directories
+
+Nodes and control plane on one machine share the directories of the recordings
+and of the owner's sounds. A node somewhere else (`TAD_FILES=remote`) says
+`"files": "remote"` in `hello`, and files go over HTTP at the address of the control
+channel, outside of it, so a command never waits behind a file.
+
+Every request has `Tad-Node: <node id>` and, if the node has a token, `Authorization:
+Bearer <token>`: it must be the one for that node. What is said of tokens
+and proxies in 2.1 holds here, too.
+
+| Request | |
+|---|---|
+| `GET /v1/node/sounds/<file>` | a sound of `sounds` in `node.configure` |
+| `PUT /v1/node/recordings/<path>` | a message or the recording of a room, under its path in the node's recordings dir (6.1); with `Content-Length` |
+
+The node loads the sounds that are missing or different, one at a time, and no
+faster than 1 Mbit/s while there are calls. A file takes its place at once, and only
+if it has the size and the SHA-256 announced; until then callers hear the one
+before it. What could not be loaded is tried again after 10 s, then less often, at
+least every 5 minutes, and at once after a new connection. The control plane sends
+`node.configure` again when a sound has changed.
+
+Messages and recordings of rooms (6.1.1, 6.1.2) are sent when they are complete, the
+oldest first, the `.wav` before the `.json`, one at a time and also no faster than 1 Mbit/s
+while there are calls. The node deletes both files once the control plane has said
+of each that it is on its disk (`2xx`); until then they stay, through restarts as well.
+
+| Answer | The node |
+|---|---|
+| `2xx` | sends the next. The same file once more gets `2xx`, too |
+| `400` not a name of 6.1; `409` another one of that name is there; `413` over 200 MB; `422` not a WAV file, or a `.json` of other `id` or `bytes` | says so in its log, keeps this one until it connects again, sends the others |
+| `412` the `.wav` of this `.json` is not there | sends it again |
+| anything else, or none | tries again later, as with the sounds |
+
+The control plane puts them under the directory of the node that the token is for.
+Files of `recording.start` (6.1) are not sent.
+
+So that a full mailbox is full although its messages are not on the node, the control plane
+says how many there are, before the first `node.configure` and when a number changes; the node
+adds those that wait and those it has sent since:
+
+```json
+{"kind": "cmd", "id": "c-2", "op": "node.mailboxes", "data": {"mailboxes": {"sales": 12}}}
+```
 
 ## 4. Calls
 
@@ -561,8 +625,7 @@ too.
 
 Event `recording.done`: target `recording`; `data`: `call` or `room`, `file` (path under the
 node's recordings dir), `duration_ms`, `bytes`. A recording also stops when
-its call ends or its room closes. Moving the file off the node (upload) is
-outside this protocol for now.
+its call ends or its room closes. The file stays on the node.
 
 #### 6.1.1 Messages callers leave
 
@@ -581,8 +644,8 @@ The files are the store, the event is only news: a control plane that sees
 the directory (a shared volume, with one directory per node:
 `TAD_RECORDINGS_DIR=/recordings/<node id>`) reads the messages from it and
 misses none that were left while it was away. It may delete both files; the
-node counts the `.json` files against `max_messages`. Fetching messages from
-a node that shares no directory is not in the protocol yet (section 8).
+node counts the `.json` files against `max_messages`. A node that shares no
+directory sends them (3.5).
 
 #### 6.1.2 Rooms that are recorded
 
@@ -724,8 +787,6 @@ node → room.closed     R-1234
   `hello` gives a snapshot of live calls.
 - `heartbeat` load figures: which ones the control plane actually needs to
   size nodes per tariff (measure it once there are streams).
-- Recording upload: node pushes to object storage, or the control plane
-  pulls? Decide with the product.
 - Verify the Twilio-compatible stream with Pipecat, including
   `clear`/`mark` timing and turning off its REST hang-up.
 
@@ -737,8 +798,9 @@ Node (`apps/tad-node/src/remote.c`, `ws.c`, with the core in `node.c`,
 
 | Area | Implemented | Not yet |
 |---|---|---|
-| Connection | `hello` (with live calls), `welcome`, ping/pong liveness, reconnect with backoff and jitter, close codes 4001–4003 stop reconnecting, `heartbeat` (`calls`, `rooms`, `recordings`, `cpu`, `draining`; `streams` 0) | TLS |
-| `node.configure` | `accounts` (all-or-nothing validation, add/change/remove, registration with digest auth and retries, unregistration on removal, calls on removed accounts go on), `codecs`, `max_calls` (lowers only), `dtmf_methods`, `dial_allow`, `incoming_timeout_ms`, `fallback` (`reject`, and `scenario`: the account's scenario, the default; 503 for accounts without one), `rooms`, `accounts[].scenario`, `driver`, `lines`, `country_code`, `allow_from`, `dtmf_methods` | `orphan_timeout_s`, `sounds` (from the config file); `fallback.action: play` |
+| Connection | `hello` (with live calls), `welcome`, ping/pong liveness, reconnect with backoff and jitter, `wss://`, tokens, close codes 4001–4003 stop reconnecting, `heartbeat` (`calls`, `rooms`, `recordings`, `cpu`, `draining`; `streams` 0) | |
+| `node.configure` | `accounts` (all-or-nothing validation, add/change/remove, registration with digest auth and retries, unregistration on removal, calls on removed accounts go on), `codecs`, `max_calls` (lowers only), `dtmf_methods`, `dial_allow`, `incoming_timeout_ms`, `fallback` (`reject`, and `scenario`: the account's scenario, the default; 503 for accounts without one), `rooms`, `accounts[].scenario`, `driver`, `lines`, `country_code`, `allow_from`, `dtmf_methods`, `sounds` | `orphan_timeout_s`; `fallback.action: play` |
+| Files of a remote node | sounds, messages, recordings of rooms, `node.mailboxes` | files of `recording.start` |
 | `node.drain` | new INVITEs get 503, `node.drained` when the last call ends (kept while the channel is down) | |
 | Account events | `account.registration` | |
 | Call commands | `call.ring`, `call.progress`, `call.answer`, `call.hangup`, `call.transfer`, `call.play`, `call.play_stop`, `call.tone`, `call.tone_stop`, `call.dial`, `call.dial_cancel`, `call.join` (`role`, `muted`, `max_participants`), `call.leave`, `call.mute` | `call.dial` `headers`, `account`, `from`, `timeout_s` |

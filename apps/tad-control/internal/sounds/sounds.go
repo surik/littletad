@@ -10,7 +10,9 @@ package sounds
 import (
 	"bytes"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/binary"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -20,8 +22,11 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
+
+	"littletad/tad-control/internal/proto"
 )
 
 // What Save takes: what a telephone line carries, so that every node can
@@ -85,6 +90,16 @@ func (s Sound) ChangedAt() time.Time { return time.UnixMilli(s.Changed) }
 type Store struct {
 	root *os.Root
 	dir  string
+
+	mu   sync.Mutex
+	sums map[string]sum // for Manifest, by name
+}
+
+// sum is the checksum of a file as it was with that size and time.
+type sum struct {
+	size int64
+	mod  time.Time
+	hex  string
 }
 
 // Open opens dir. Names cannot lead out of it.
@@ -157,6 +172,84 @@ func (s *Store) stat(name string) (Sound, bool) {
 		snd.DurationMS = w.duration().Milliseconds()
 	}
 	return snd, true
+}
+
+// What a node loads at most: node.configure is one message.
+const (
+	manifestMax = 1000
+	fileMax     = 100 << 20
+)
+
+// Manifest are the files here with their checksums, by name, for the nodes
+// that do not see the directory. It is not nil if there is a Store.
+func (s *Store) Manifest() []proto.SoundFile {
+	if s == nil {
+		return nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := []proto.SoundFile{}
+	sums := map[string]sum{}
+	_ = fs.WalkDir(s.root.FS(), ".", func(name string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return nil // one that cannot be read does not keep the others
+		}
+		if name != "." && !transferable(name) {
+			if d.IsDir() {
+				return fs.SkipDir
+			}
+			return nil
+		}
+		if d.IsDir() || !strings.HasSuffix(name, ".wav") {
+			return nil
+		}
+		st, err := s.root.Stat(name)
+		if err != nil || !st.Mode().IsRegular() {
+			return nil
+		}
+		if st.Size() > fileMax || len(out) == manifestMax {
+			return nil
+		}
+		c, ok := s.sums[name]
+		if !ok || c.size != st.Size() || !c.mod.Equal(st.ModTime()) {
+			h, err := s.checksum(name)
+			if err != nil {
+				return nil
+			}
+			c = sum{st.Size(), st.ModTime(), h}
+		}
+		sums[name] = c
+		out = append(out, proto.SoundFile{File: name, SHA256: c.hex, Bytes: c.size})
+		return nil
+	})
+	s.sums = sums
+	return out
+}
+
+// transferable: the node takes the name (files_name_ok there).
+func transferable(name string) bool {
+	if len(name) > 200 {
+		return false
+	}
+	for _, part := range strings.Split(name, "/") {
+		if part == "" || part[0] == '.' {
+			return false
+		}
+	}
+	return !strings.ContainsFunc(name, func(r rune) bool { return r < 0x20 || r == 0x7f || r == '\\' })
+}
+
+func (s *Store) checksum(name string) (string, error) {
+	f, err := s.root.Open(name)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
 // Audio opens a file to be played; the caller closes it.

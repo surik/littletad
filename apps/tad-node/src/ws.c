@@ -1,32 +1,34 @@
 /* SPDX-FileCopyrightText: 2026 Yury Gargay */
 /* SPDX-License-Identifier: GPL-3.0-or-later */
-/* WebSocket client on pjlib sockets. See ws.h. */
-#include <ctype.h>
+/* WebSocket client on a connection made by libcurl. See ws.h. */
+#include <errno.h>
+#include <poll.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
-#include <sys/time.h>
 
+#include <curl/curl.h>
 #include <pjlib.h>
 #include <pjlib-util/base64.h>
 #include <pjlib-util/sha1.h>
 
+#include "http.h"
 #include "ws.h"
 
 #define THIS_FILE   "ws.c"
 #define WS_GUID     "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 #define HS_MAX      8192            /* handshake response */
 #define HS_TIMEOUT  5000            /* ms */
-#define SEND_TIMEOUT 5              /* s; also for connect() */
+#define SEND_TIMEOUT 5000           /* ms */
 #define POLL_MS     200
 #define BACKOFF_MIN 500
 #define BACKOFF_MAX 10000
 
 struct ws_client {
-    char            *url, *subprotocol;
+    char            *url, *subprotocol, *token, *ca;
     char             host[256], path[512];
-    int              port;
+    int              port, tls;
     volatile unsigned ping_s;
 
     ws_callbacks_t   cb;
@@ -34,8 +36,9 @@ struct ws_client {
 
     pj_pool_t       *pool;
     pj_thread_t     *thread;
-    pj_mutex_t      *lock;          /* sock, open, sending */
-    pj_sock_t        sock;
+    pj_mutex_t      *lock;          /* curl, open */
+    CURL            *curl;          /* the connection, NULL: none */
+    int              fd;            /* its socket */
     volatile pj_bool_t open;
     volatile pj_bool_t stop;
 
@@ -45,19 +48,21 @@ struct ws_client {
     char            *msg;           /* fragmented message being assembled */
     size_t           mlen;
     int              close_code;
+    CURLcode         failed;        /* why the last connection failed */
 };
 
 /* ---- helpers --------------------------------------------------------------- */
 
-int ws_parse_url(const char *url, char *host, size_t host_size, int *port,
-                 char *path, size_t path_size)
+int ws_parse_url(const char *url, int *tls, char *host, size_t host_size,
+                 int *port, char *path, size_t path_size)
 {
     const char *p, *h, *colon, *slash;
     size_t hl;
 
-    if (strncmp(url, "ws://", 5) != 0)
+    *tls = strncmp(url, "wss://", 6) == 0;
+    if (!*tls && strncmp(url, "ws://", 5) != 0)
         return -1;
-    h = url + 5;
+    h = url + (*tls ? 6 : 5);
     slash = strchr(h, '/');
     if (slash == NULL)
         slash = h + strlen(h);
@@ -67,7 +72,9 @@ int ws_parse_url(const char *url, char *host, size_t host_size, int *port,
         return -1;
     memcpy(host, h, hl);
     host[hl] = '\0';
-    *port = 80;
+    if (strpbrk(host, "@?#\\ "))
+        return -1;
+    *port = *tls ? 443 : 80;
     if (colon) {
         char *end;
         long v = strtol(colon + 1, &end, 10);
@@ -168,19 +175,55 @@ int ws_frame_parse(const uint8_t *buf, size_t len, ws_frame_t *f)
 
 /* ---- sending ----------------------------------------------------------------- */
 
-static pj_status_t send_all(pj_sock_t s, const uint8_t *p, size_t len)
+/* Send all of it, or fail after SEND_TIMEOUT. libcurl's handle is for one
+ * thread at a time: the caller holds the lock, except before the connection
+ * is open, when only the client's thread knows of it. */
+static pj_status_t send_all(ws_client_t *ws, const uint8_t *p, size_t len)
 {
+    pj_time_val start, now;
+
+    pj_gettickcount(&start);
     while (len > 0) {
-        pj_ssize_t n = (pj_ssize_t)len;
-        pj_status_t st = pj_sock_send(s, p, &n, 0);
-        if (st != PJ_SUCCESS)
-            return st;
-        if (n <= 0)
+        size_t n = 0;
+        CURLcode rc = curl_easy_send(ws->curl, p, len, &n);
+
+        if (rc == CURLE_AGAIN) {
+            struct pollfd pfd = { ws->fd, POLLOUT, 0 };
+            pj_gettickcount(&now);
+            PJ_TIME_VAL_SUB(now, start);
+            if (PJ_TIME_VAL_MSEC(now) > SEND_TIMEOUT)
+                return PJ_ETIMEDOUT;
+            poll(&pfd, 1, POLL_MS);
+            continue;
+        }
+        if (rc != CURLE_OK)
             return PJ_ECANCELLED;
         p += n;
-        len -= (size_t)n;
+        len -= n;
     }
     return PJ_SUCCESS;
+}
+
+/* Bytes read, 0 when nothing came within POLL_MS, -1 when the connection is
+ * gone. TLS may hold bytes that poll() does not see: read first. */
+static int read_some(ws_client_t *ws, void *buf, size_t size)
+{
+    for (int i = 0; i < 2; i++) {
+        struct pollfd pfd = { ws->fd, POLLIN, 0 };
+        size_t n = 0;
+        CURLcode rc;
+
+        pj_mutex_lock(ws->lock);
+        rc = curl_easy_recv(ws->curl, buf, size, &n);
+        pj_mutex_unlock(ws->lock);
+        if (rc == CURLE_OK)
+            return n > 0 ? (int)n : -1;
+        if (rc != CURLE_AGAIN)
+            return -1;
+        if (i == 0 && poll(&pfd, 1, POLL_MS) < 0 && errno != EINTR)
+            return -1;
+    }
+    return 0;
 }
 
 /* Send one frame; the caller holds the lock. */
@@ -201,10 +244,10 @@ static pj_status_t send_frame(ws_client_t *ws, int opcode, const void *data,
     if (len)
         memcpy(buf + h, data, len);
     ws_mask(buf + h, len, mask, 0);
-    st = send_all(ws->sock, buf, h + len);
+    st = send_all(ws, buf, h + len);
     free(buf);
     if (st != PJ_SUCCESS)               /* part of a frame may be out: */
-        pj_sock_shutdown(ws->sock, PJ_SHUT_RDWR);   /* start afresh */
+        shutdown(ws->fd, SHUT_RDWR);    /* start afresh */
     return st;
 }
 
@@ -231,16 +274,6 @@ void ws_set_ping(ws_client_t *ws, unsigned ping_s)
 
 /* ---- connection ------------------------------------------------------------- */
 
-static int wait_readable(pj_sock_t s, unsigned ms)
-{
-    pj_fd_set_t rset;
-    pj_time_val tv = { (long)(ms / 1000), (long)(ms % 1000) };
-
-    PJ_FD_ZERO(&rset);
-    PJ_FD_SET(s, &rset);
-    return pj_sock_select((int)s + 1, &rset, NULL, NULL, &tv);
-}
-
 static const char *find_header(const char *resp, const char *name)
 {
     size_t nl = strlen(name);
@@ -265,47 +298,73 @@ static int header_is(const char *v, const char *want)
     return v && pj_ansi_strnicmp(v, want, n) == 0 && (v[n] == '\r' || v[n] == ' ');
 }
 
-static void close_sock(ws_client_t *ws)
+static void close_conn(ws_client_t *ws)
 {
     pj_mutex_lock(ws->lock);
     ws->open = PJ_FALSE;
-    if (ws->sock != PJ_INVALID_SOCKET) {
-        pj_sock_close(ws->sock);
-        ws->sock = PJ_INVALID_SOCKET;
+    if (ws->curl) {
+        curl_easy_cleanup(ws->curl);
+        ws->curl = NULL;
     }
     pj_mutex_unlock(ws->lock);
 }
 
-/* Connect and upgrade. Leftover bytes after the response go to rbuf. */
-static pj_status_t do_connect(ws_client_t *ws)
+/* ws_stop() does not wait for a connection being made */
+static int stopping(void *arg, curl_off_t a, curl_off_t b, curl_off_t c,
+                    curl_off_t d)
 {
-    pj_sockaddr_in addr;
-    pj_str_t host = pj_str(ws->host);
-    pj_sock_t s;
+    return ((ws_client_t *)arg)->stop;
+}
+
+/* TCP and, for wss://, TLS with the certificate and its name checked:
+ * libcurl connects and leaves the rest to us. */
+static pj_status_t open_conn(ws_client_t *ws)
+{
+    char url[300], err[CURL_ERROR_SIZE] = "";
+    curl_socket_t fd = CURL_SOCKET_BAD;
+    CURLcode rc;
+    CURL *c;
+
+    snprintf(url, sizeof(url), "%s://%s:%d/", ws->tls ? "https" : "http",
+             ws->host, ws->port);
+    c = http_new(url, ws->ca);
+    if (c == NULL)
+        return PJ_ENOMEM;
+    ws->curl = c;
+    curl_easy_setopt(c, CURLOPT_CONNECT_ONLY, 1L);
+    curl_easy_setopt(c, CURLOPT_ERRORBUFFER, err);
+    curl_easy_setopt(c, CURLOPT_XFERINFOFUNCTION, &stopping);
+    curl_easy_setopt(c, CURLOPT_XFERINFODATA, ws);
+    curl_easy_setopt(c, CURLOPT_NOPROGRESS, 0L);
+    rc = curl_easy_perform(c);
+    /* err is gone when we return, and the handle would go on writing to it */
+    curl_easy_setopt(c, CURLOPT_ERRORBUFFER, NULL);
+    if (rc == CURLE_OK)
+        rc = curl_easy_getinfo(c, CURLINFO_ACTIVESOCKET, &fd);
+    if (rc == CURLE_OK && fd != CURL_SOCKET_BAD) {
+        ws->fd = fd;
+        ws->failed = CURLE_OK;
+        return PJ_SUCCESS;
+    }
+    /* once loud: it may well be a wrong name or certificate; then it is
+     * tried again and again */
+    if (rc != ws->failed && !ws->stop)
+        PJ_LOG(2, (THIS_FILE, "%s: cannot connect: %s", ws->url,
+                   err[0] ? err : curl_easy_strerror(rc)));
+    ws->failed = rc;
+    return PJ_ECANCELLED;
+}
+
+/* Ask for the WebSocket. Leftover bytes after the response go to rbuf. */
+static pj_status_t upgrade(ws_client_t *ws)
+{
     pj_status_t st;
     pj_uint8_t nonce[16];
-    char key[32], accept[29], req[1024], *resp;
+    char key[32], accept[29], port[8] = "", req[2048], *resp;
     int klen = sizeof(key);
     size_t rl = 0;
     const char *end;
-
-    st = pj_sockaddr_in_init(&addr, &host, (pj_uint16_t)ws->port);
-    if (st != PJ_SUCCESS)
-        return st;
-    st = pj_sock_socket(pj_AF_INET(), pj_SOCK_STREAM(), 0, &s);
-    if (st != PJ_SUCCESS)
-        return st;
-    {
-        /* a network that swallows packets must not hold the thread (Linux
-         * applies this to connect() too, else it takes about two minutes) */
-        struct timeval tv = { SEND_TIMEOUT, 0 };
-        setsockopt((int)s, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
-    }
-    st = pj_sock_connect(s, &addr, sizeof(addr));
-    if (st != PJ_SUCCESS) {
-        pj_sock_close(s);
-        return st;
-    }
+    pj_time_val start, now;
 
     for (unsigned i = 0; i < sizeof(nonce); i++)
         nonce[i] = (pj_uint8_t)pj_rand();
@@ -313,51 +372,45 @@ static pj_status_t do_connect(ws_client_t *ws)
     key[klen] = '\0';
     ws_accept_key(key, accept);
 
-    snprintf(req, sizeof(req),
+    if (ws->port != (ws->tls ? 443 : 80))
+        snprintf(port, sizeof(port), ":%d", ws->port);
+    if (snprintf(req, sizeof(req),
              "GET %s HTTP/1.1\r\n"
-             "Host: %s:%d\r\n"
+             "Host: %s%s\r\n"
              "Upgrade: websocket\r\n"
              "Connection: Upgrade\r\n"
              "Sec-WebSocket-Key: %s\r\n"
              "Sec-WebSocket-Version: 13\r\n"
              "%s%s%s"
+             "%s%s%s"
              "\r\n",
-             ws->path, ws->host, ws->port, key,
+             ws->path, ws->host, port, key,
              ws->subprotocol ? "Sec-WebSocket-Protocol: " : "",
              ws->subprotocol ? ws->subprotocol : "",
-             ws->subprotocol ? "\r\n" : "");
-    st = send_all(s, (const uint8_t *)req, strlen(req));
-    if (st != PJ_SUCCESS) {
-        pj_sock_close(s);
+             ws->subprotocol ? "\r\n" : "",
+             ws->token ? "Authorization: Bearer " : "",
+             ws->token ? ws->token : "",
+             ws->token ? "\r\n" : "") >= (int)sizeof(req))
+        return PJ_ETOOBIG;
+    st = send_all(ws, (const uint8_t *)req, strlen(req));
+    pj_bzero(req, sizeof(req));
+    if (st != PJ_SUCCESS)
         return st;
-    }
 
     resp = (char *)ws->rbuf;
-    {
-        pj_time_val start, now;
-        pj_gettickcount(&start);
-        for (;;) {
-            pj_ssize_t n;
-            pj_gettickcount(&now);
-            PJ_TIME_VAL_SUB(now, start);
-            if (PJ_TIME_VAL_MSEC(now) > HS_TIMEOUT || rl >= HS_MAX - 1) {
-                pj_sock_close(s);
-                return PJ_ETIMEDOUT;
-            }
-            if (wait_readable(s, POLL_MS) <= 0)
-                continue;
-            n = (pj_ssize_t)(HS_MAX - 1 - rl);
-            st = pj_sock_recv(s, resp + rl, &n, 0);
-            if (st != PJ_SUCCESS || n <= 0) {
-                pj_sock_close(s);
-                return st != PJ_SUCCESS ? st : PJ_EEOF;
-            }
-            rl += (size_t)n;
-            resp[rl] = '\0';
-            if ((end = strstr(resp, "\r\n\r\n")) != NULL)
-                break;
-        }
-    }
+    pj_gettickcount(&start);
+    do {
+        int n;
+        pj_gettickcount(&now);
+        PJ_TIME_VAL_SUB(now, start);
+        if (ws->stop || PJ_TIME_VAL_MSEC(now) > HS_TIMEOUT || rl >= HS_MAX - 1)
+            return PJ_ETIMEDOUT;
+        n = read_some(ws, resp + rl, HS_MAX - 1 - rl);
+        if (n < 0)
+            return PJ_EEOF;
+        rl += (size_t)n;
+        resp[rl] = '\0';
+    } while ((end = strstr(resp, "\r\n\r\n")) == NULL);
 
     if (strncmp(resp, "HTTP/1.1 101", 12) != 0 ||
         !header_is(find_header(resp, "Sec-WebSocket-Accept"), accept) ||
@@ -365,7 +418,8 @@ static pj_status_t do_connect(ws_client_t *ws)
          !header_is(find_header(resp, "Sec-WebSocket-Protocol"), ws->subprotocol))) {
         PJ_LOG(2, (THIS_FILE, "%s: handshake refused: %.*s", ws->url,
                    (int)strcspn(resp, "\r\n"), resp));
-        pj_sock_close(s);
+        if (strncmp(resp, "HTTP/1.1 401", 12) == 0)
+            ws->close_code = WS_CLOSE_BAD_AUTH;
         return PJ_EINVALIDOP;
     }
 
@@ -373,10 +427,22 @@ static pj_status_t do_connect(ws_client_t *ws)
     ws->rlen = rl - (size_t)(end - resp);
     memmove(ws->rbuf, end, ws->rlen);
     ws->mlen = 0;
-    ws->close_code = 1006;
+    return PJ_SUCCESS;
+}
 
+static pj_status_t do_connect(ws_client_t *ws)
+{
+    pj_status_t st;
+
+    ws->close_code = 1006;
+    st = open_conn(ws);
+    if (st == PJ_SUCCESS)
+        st = upgrade(ws);
+    if (st != PJ_SUCCESS) {
+        close_conn(ws);
+        return st;
+    }
     pj_mutex_lock(ws->lock);
-    ws->sock = s;
     ws->open = PJ_TRUE;
     pj_mutex_unlock(ws->lock);
     return PJ_SUCCESS;
@@ -501,12 +567,6 @@ static void run_connection(ws_client_t *ws)
             }
         }
 
-        r = wait_readable(ws->sock, POLL_MS);
-        if (r < 0)
-            break;
-        if (r == 0)
-            continue;
-
         if (ws->rcap - ws->rlen < 4096) {
             size_t cap = ws->rcap * 2;
             uint8_t *b;
@@ -520,13 +580,12 @@ static void run_connection(ws_client_t *ws)
             ws->rbuf = b;
             ws->rcap = cap;
         }
-        {
-            pj_ssize_t n = (pj_ssize_t)(ws->rcap - ws->rlen);
-            if (pj_sock_recv(ws->sock, ws->rbuf + ws->rlen, &n, 0) != PJ_SUCCESS
-                || n <= 0)
-                break;
-            ws->rlen += (size_t)n;
-        }
+        r = read_some(ws, ws->rbuf + ws->rlen, ws->rcap - ws->rlen);
+        if (r < 0)
+            break;
+        if (r == 0)
+            continue;
+        ws->rlen += (size_t)r;
         pj_gettickcount(&last_rx);
         if (process_frames(ws) < 0)
             break;
@@ -540,7 +599,7 @@ static void run_connection(ws_client_t *ws)
         pj_mutex_unlock(ws->lock);
         ws->close_code = 1000;
     }
-    close_sock(ws);
+    close_conn(ws);
     free(ws->msg);
     ws->msg = NULL;
     ws->mlen = 0;
@@ -572,10 +631,7 @@ static int thread_main(void *arg)
             run_connection(ws);
             PJ_LOG(3, (THIS_FILE, "%s: closed (%d)", ws->url, ws->close_code));
         } else {
-            char err[80];
-            pj_strerror(st, err, sizeof(err));
-            PJ_LOG(4, (THIS_FILE, "%s: connect failed: %s", ws->url, err));
-            ws->close_code = 1006;
+            PJ_LOG(4, (THIS_FILE, "%s: no connection", ws->url));
         }
         again = ws->cb.on_close ? ws->cb.on_close(ws, ws->close_code, ws->user)
                                 : PJ_TRUE;
@@ -594,6 +650,21 @@ static int thread_main(void *arg)
 
 /* ---- lifecycle -------------------------------------------------------------- */
 
+static void destroy(ws_client_t *ws)
+{
+    if (ws->lock)
+        pj_mutex_destroy(ws->lock);
+    if (ws->pool)
+        pj_pool_release(ws->pool);
+    curl_global_cleanup();
+    free(ws->url);
+    free(ws->subprotocol);
+    free(ws->token);
+    free(ws->ca);
+    free(ws->rbuf);
+    free(ws);
+}
+
 pj_status_t ws_start(pj_pool_factory *pf, const ws_config_t *cfg,
                      const ws_callbacks_t *cb, void *user, ws_client_t **out)
 {
@@ -608,13 +679,15 @@ pj_status_t ws_start(pj_pool_factory *pf, const ws_config_t *cfg,
     ws->ping_s = cfg->ping_s;
     ws->cb = *cb;
     ws->user = user;
-    ws->sock = PJ_INVALID_SOCKET;
+    ws->token = cfg->token && cfg->token[0] ? strdup(cfg->token) : NULL;
+    ws->ca = cfg->ca && cfg->ca[0] ? strdup(cfg->ca) : NULL;
+    curl_global_init(CURL_GLOBAL_DEFAULT);
     ws->rcap = 64 * 1024;
     ws->rbuf = malloc(ws->rcap);
 
     if (ws->url == NULL || ws->rbuf == NULL ||
-        ws_parse_url(cfg->url, ws->host, sizeof(ws->host), &ws->port,
-                     ws->path, sizeof(ws->path)) != 0) {
+        ws_parse_url(cfg->url, &ws->tls, ws->host, sizeof(ws->host),
+                     &ws->port, ws->path, sizeof(ws->path)) != 0) {
         PJ_LOG(1, (THIS_FILE, "bad WebSocket URL: %s", cfg->url));
         st = PJ_EINVAL;
         goto fail;
@@ -634,14 +707,7 @@ pj_status_t ws_start(pj_pool_factory *pf, const ws_config_t *cfg,
     return PJ_SUCCESS;
 
 fail:
-    if (ws->lock)
-        pj_mutex_destroy(ws->lock);
-    if (ws->pool)
-        pj_pool_release(ws->pool);
-    free(ws->url);
-    free(ws->subprotocol);
-    free(ws->rbuf);
-    free(ws);
+    destroy(ws);
     return st;
 }
 
@@ -652,10 +718,5 @@ void ws_stop(ws_client_t *ws)
     ws->stop = PJ_TRUE;
     pj_thread_join(ws->thread);
     pj_thread_destroy(ws->thread);
-    pj_mutex_destroy(ws->lock);
-    pj_pool_release(ws->pool);
-    free(ws->url);
-    free(ws->subprotocol);
-    free(ws->rbuf);
-    free(ws);
+    destroy(ws);
 }

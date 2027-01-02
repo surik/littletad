@@ -6,6 +6,7 @@ package node
 import (
 	"context"
 	"encoding/json"
+	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -167,6 +168,69 @@ func TestBadToken(t *testing.T) {
 	_, _, err = conn.ReadMessage()
 	if !websocket.IsCloseError(err, proto.CloseBadAuth) {
 		t.Fatalf("want close %d, got %v", proto.CloseBadAuth, err)
+	}
+}
+
+// The id is not listed, so its token in the list reads as "": so must not
+// an empty one of the node.
+func TestUnknownNodeWithoutToken(t *testing.T) {
+	srv := httptest.NewServer(NewRegistry(Config{Tokens: map[string]string{"n1": "secret", "n2": ""}}))
+	defer srv.Close()
+	for _, id := range []string{"n2", "n3"} {
+		conn, err := dial(t, srv, proto.Subprotocol)
+		if err != nil {
+			t.Fatal(err)
+		}
+		conn.WriteJSON(hello(id, ""))
+		conn.SetReadDeadline(time.Now().Add(3 * time.Second))
+		if _, _, err = conn.ReadMessage(); !websocket.IsCloseError(err, proto.CloseBadAuth) {
+			t.Errorf("%s: want close %d, got %v", id, proto.CloseBadAuth, err)
+		}
+		conn.Close()
+	}
+}
+
+// Who may connect at all, before the hello.
+func TestAdmit(t *testing.T) {
+	tokens := map[string]string{"n1": "secret", "n2": "other", "n3": ""}
+	for _, c := range []struct {
+		name    string
+		tokens  map[string]string
+		proxied bool
+		auth    string
+		want    int
+	}{
+		{"same network, no tokens set", nil, false, "", 101},
+		{"same network, token only in hello", tokens, false, "", 101},
+		{"same network, token", tokens, false, "Bearer secret", 101},
+		{"same network, wrong token", tokens, false, "Bearer nope", 401},
+		{"proxy, no tokens set", nil, true, "Bearer secret", 403},
+		{"proxy, token", tokens, true, "Bearer other", 101},
+		{"proxy, wrong token", tokens, true, "Bearer nope", 401},
+		{"proxy, no token", tokens, true, "", 401},
+		{"proxy, empty token", tokens, true, "Bearer ", 401},
+		{"proxy, the page's password", tokens, true, "Basic c2VjcmV0", 401},
+	} {
+		srv := httptest.NewServer(NewRegistry(Config{Tokens: c.tokens}))
+		h := http.Header{}
+		if c.auth != "" {
+			h.Set("Authorization", c.auth)
+		}
+		if c.proxied {
+			h.Set("X-Forwarded-For", "192.0.2.7")
+		}
+		d := websocket.Dialer{Subprotocols: []string{proto.Subprotocol}}
+		conn, resp, err := d.Dial("ws"+strings.TrimPrefix(srv.URL, "http"), h)
+		if resp == nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		if resp.StatusCode != c.want {
+			t.Errorf("%s: %d, want %d", c.name, resp.StatusCode, c.want)
+		}
+		if conn != nil {
+			conn.Close()
+		}
+		srv.Close()
 	}
 }
 
@@ -530,5 +594,35 @@ func TestCallsSurviveAReconnect(t *testing.T) {
 	}
 	if e := got[0]; e.ID != "C1" || e.Talk != 10*time.Second || e.LastRoom != "talk" {
 		t.Fatalf("C1: %+v", e)
+	}
+}
+
+// Tokens made on the page, next to those of the environment or without.
+func TestTokenSums(t *testing.T) {
+	env := map[string]string{"n1": "secret"}
+	sums := map[string]string{"n2": TokenSum("made")}
+	for _, c := range []struct {
+		name      string
+		env       map[string]string
+		id, token string
+		proxied   bool
+		want      bool
+	}{
+		{"its own", nil, "n2", "made", true, true},
+		{"its own, same network", nil, "n2", "made", false, true},
+		{"none, same network", nil, "n2", "", false, false},
+		{"the sum is no token", nil, "n2", sums["n2"], true, false},
+		{"another node, same network", nil, "n1", "", false, true},
+		{"another node, proxy, none", nil, "n1", "", true, false},
+		{"another node, proxy, the token of n2", nil, "n1", "made", true, false},
+		{"both, of the environment", env, "n1", "secret", true, true},
+		{"both, of the page", env, "n2", "made", true, true},
+		{"both, crossed", env, "n2", "secret", true, false},
+		{"both, unknown node", env, "n3", "", false, false},
+	} {
+		r := NewRegistry(Config{Tokens: c.env, TokenSums: func() map[string]string { return sums }})
+		if got := r.mayBe(c.id, c.token, c.proxied); got != c.want {
+			t.Errorf("%s: %v", c.name, got)
+		}
 	}
 }

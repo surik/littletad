@@ -78,7 +78,7 @@ Once a node has connected, the control plane sends it `node.configure` with
 its accounts, each with its scenario ([docs/scenario.md](../../docs/scenario.md));
 a node that is restarted, or joins later, is configured the same way. The
 node's channel `/v1/node` is reachable only on the stack's network, and
-Caddy does not serve it. `docker compose down` ends the calls and stops
+Caddy does not serve it unless you [want it to](#a-node-on-another-machine). `docker compose down` ends the calls and stops
 everything; every container exits with status 0.
 
 Sound files in scenarios are relative names looked up in
@@ -255,6 +255,7 @@ by Caddy; the control plane itself is not published.
 | `WEB_PASSWORD_HASH` | the same with a hash made beforehand: `docker run --rm -it caddy:2 caddy hash-password` |
 | `WEB_DOMAIN` | HTTPS for this domain on 443 with a Let's Encrypt certificate; a password is required. Its DNS A record must point at the host, and ports 80 and 443 must reach it: add [compose.public.yaml](compose.public.yaml). `WEB_EMAIL` is given to Let's Encrypt for expiry notices |
 | `WEB_PORT` | the host's port for the page (default 8080) |
+| `WEB_NODES` | `1`: nodes on other machines may connect, and the page can add them; needs `WEB_DOMAIN`, see below |
 
 On a server with a public address:
 
@@ -282,6 +283,55 @@ every recording of a room 30 days after it was made, whether anybody has heard i
 are older already when you turn it on, and those a mail server has not taken
 yet. The page says so, and next to a message when it has less than a week
 left. Copies in your mailbox are not touched.
+
+### A node on another machine
+
+The server has the page, and a node stands somewhere else, next to your router
+for example. It connects to the server, so nothing has to be opened where it is,
+and calls and their sound do not go through the server.
+
+It gets its accounts, scenarios, rooms and your own sounds from the server, and its calls
+are on the page. Messages and recordings of rooms are sent to the server as soon as
+they are complete, and then deleted on the node. Without a connection they wait there,
+and the page says how many, under Nodes, as soon as there is one again.
+
+On the server set `WEB_NODES=1`, with `WEB_DOMAIN` and a password as above. Then, on
+the page, "Add node…" under Nodes asks for a name and shows two files for the
+other machine, [compose.yaml](../node/compose.yaml) and `.env`, which has the node's
+token. Put them into an empty folder there and run `docker compose up -d`. Last, add a
+SIP account on the page, and choose that node in it.
+
+The token is as good as the SIP passwords the node gets for it. It is shown only
+once: the server keeps its SHA-256 (`token_sha256` in `accounts.json`). "New token…"
+replaces it, and the old one stops working at once. A node without accounts can be
+deleted on the page. For all of this the folder of `accounts.json` has to be writable.
+
+In the volume `data` there are the recordings that wait, so they outlive the container.
+
+If the page says that the node is not connected, its log says why (`docker compose
+logs node`, in that folder): `404` is a server without `WEB_NODES`, `403` one without any
+token, `401` a token that is not valid (any more). After that the node does not try
+again until it is restarted, as by `docker compose up -d` with a new `.env`.
+
+**Without the page**, for a server whose settings come from a repository: put the node
+under `nodes` in `accounts.json`, and give every node a token by its id, made by
+`openssl rand -hex 32`. The same `compose.yaml` starts it; what goes into `.env` is at
+its top.
+
+```bash
+export WEB_NODES=1 NODE_TOKENS=speedport=TOKEN1,home=TOKEN2   # every node, by its id
+export NODE_TOKEN=TOKEN1                                      # the one in this stack
+```
+
+The page does not change these tokens. Once `NODE_TOKENS` is set, every node needs
+one, the one in the stack too; with tokens made on the page only, it does not.
+
+With a web server of your own in place of Caddy here, tell the control plane its
+address, `TAD_NODES_URL=wss://pbx.example.org/v1/node`, and let it pass `/v1/node`
+and everything below it without a password, only over HTTPS, and with two headers:
+`X-Forwarded-For`, by which the control plane knows that a token is needed, and
+`X-Tad-Nodes-Only: 1`, with which it answers with nothing of the page. Recordings
+are up to 200 MB long; nginx, for one, has to be told (`client_max_body_size`).
 
 ### Mail
 

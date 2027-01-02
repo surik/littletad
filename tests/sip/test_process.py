@@ -201,6 +201,9 @@ def test_environment_overrides_and_rtp_ports(start_node):
     ("TAD_MAX_CALLS", "0"),
     ("TAD_LOG_LEVEL", "9"),
     ("TAD_CONTROL_URL", "http://control"),
+    ("TAD_CONTROL_URL", "https://control/v1/node"),
+    ("TAD_CONTROL_CA", "/nowhere/ca.pem"),
+    ("TAD_NODE_TOKEN", "abc\r\nX-Evil: 1"),
 ])
 def test_invalid_environment_stops_the_start(start_node, name, value):
     code, out = run(start_node, [CONFIG], env={name: value})

@@ -65,6 +65,14 @@
 //	                              with the text of an invitation
 //	POST /api/room/invitation?room=ID   {"number", "to"}: that text by mail
 //
+// Nodes on other machines, if TAD_NODES_URL says where they connect
+// (wss://HOST/v1/node). Of a token only its SHA-256 is kept:
+//
+//	POST /api/node/add     {"node", "address", "prompts"}: a new one; the
+//	                       answer is the files that start it there, with its token
+//	POST /api/node/token   the same with another token; the old one is no longer valid
+//	POST /api/node/delete?node=ID
+//
 // Files it edits as they are, checked before they are saved; the nodes get
 // them at once (GET, POST):
 //
@@ -96,8 +104,9 @@
 // With -new NODE a missing accounts file is made: that node without accounts,
 // and an answering machine next to it, so the page can do the rest.
 //
-// Nodes connect to ws://HOST:8080/v1/node. TAD_CONTROL_TOKENS ("node=token,…")
-// restricts which nodes are accepted; empty accepts any.
+// Nodes connect to ws://HOST:8080/v1/node, and those that share no
+// directories with it get the sounds and bring their recordings below /v1/node/.
+// TAD_CONTROL_TOKENS ("node=token,…") restricts which nodes are accepted; empty accepts any, but none through a proxy.
 package main
 
 import (
@@ -220,6 +229,12 @@ func main() {
 		}()
 	}
 
+	nodesAt := os.Getenv("TAD_NODES_URL")
+	if err := nodesURL(nodesAt); err != nil {
+		fatal("TAD_NODES_URL", err)
+	}
+	envTokens := parseTokens(os.Getenv("TAD_CONTROL_TOKENS"))
+
 	env, err := mailEnv()
 	if err == nil && env.Server != "" && messages == nil {
 		err = errors.New("needs -recordings")
@@ -253,8 +268,11 @@ func main() {
 	reg := node.NewRegistry(node.Config{
 		Calls:      calls,
 		HeartbeatS: *heartbeat,
-		Tokens:     parseTokens(envOr("TAD_CONTROL_TOKENS", "")),
-		Nodes:      cfg.NodeIDs(),
+		Tokens:     envTokens,
+		TokenSums:  func() map[string]string { return store.File().TokenSums() },
+		Nodes:      func() []string { return store.File().NodeIDs() },
+		Sounds:     ownSounds.Manifest,
+		Mailboxes:  messages.Counts,
 		ConfigureFor: func(id string) proto.Configure {
 			accounts, dialAllow, dtmf := store.File().For(id)
 			return proto.Configure{
@@ -293,13 +311,32 @@ func main() {
 		if err := mayScenario(); err != nil {
 			s.ScenariosReadOnly = strings.TrimPrefix(err.Error(), "read-only: ")
 		}
+		s.NodesElsewhere, s.PageNodes = nodesAt != "", pageNodes(store.File())
 		if err := mayEdit(); err != nil {
 			s.AccountsReadOnly = strings.TrimPrefix(err.Error(), "read-only: ")
 		}
 		return s
 	}
+	// a node without our directories hears of a change in them soon after it,
+	// whoever made it
+	go func() {
+		for range time.Tick(filesEvery) {
+			reg.SyncFiles(context.Background())
+		}
+	}()
+
+	receive := messages.Receive
+	if messages == nil { // the node keeps them, and says why
+		receive = func(string, string, int64, io.Reader) error {
+			return errors.New("the control plane has no directory for recordings (-recordings)")
+		}
+	}
+	nodes := http.NewServeMux()
+	nodes.Handle("/v1/node", reg)
+	nodes.Handle(node.FilesPath, reg.Files(ownSounds.Audio, receive))
 	mux := http.NewServeMux()
-	mux.Handle("/v1/node", reg)
+	mux.Handle("/v1/node", nodes)
+	mux.Handle(node.FilesPath, nodes)
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/" {
 			http.NotFound(w, r)
@@ -409,6 +446,9 @@ func main() {
 			c, err := store.SetNode(id, b)
 			return c, id, err
 		}))
+	mux.HandleFunc("/api/node/add", setUpNode(reg, store, nodesAt, envTokens, false, mayEdit))
+	mux.HandleFunc("/api/node/token", setUpNode(reg, store, nodesAt, envTokens, true, mayEdit))
+	mux.HandleFunc("/api/node/delete", deleteNode(reg, store, mayEdit))
 	mux.HandleFunc("/api/message/audio", audio(messages))
 	mux.HandleFunc("/api/room/recording/audio", audio(messages.Rooms()))
 	mux.HandleFunc("/api/room/recording/delete", message(messages.Rooms().Delete, "deleted"))
@@ -438,7 +478,7 @@ func main() {
 		w.Write([]byte("ok\n"))
 	})
 
-	srv := &http.Server{Addr: *listen, Handler: mux, ReadHeaderTimeout: 10 * time.Second}
+	srv := &http.Server{Addr: *listen, Handler: nodesOnly(nodes, mux), ReadHeaderTimeout: 10 * time.Second}
 	go func() {
 		slog.Info("listening", "version", version, "addr", *listen, "nodes", len(cfg.Nodes))
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
@@ -453,6 +493,21 @@ func main() {
 	defer done()
 	srv.Shutdown(stopping)
 	mailing.Close()
+}
+
+const filesEvery = 5 * time.Second
+
+// nodesOnly: what the proxy lets through without the page's password, for the
+// nodes, it marks with this header (deploy/all-in-one/caddy.sh), and then there
+// is no page, however the path is written.
+func nodesOnly(nodes, all http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("X-Tad-Nodes-Only") != "" {
+			nodes.ServeHTTP(w, r)
+			return
+		}
+		all.ServeHTTP(w, r)
+	})
 }
 
 // mailEnv is the mail as the environment sets it: a password on the command
@@ -542,6 +597,10 @@ type status struct {
 	Speech         bool   // there is a speech server
 	// why SIP accounts cannot be changed here
 	AccountsReadOnly string `json:",omitempty"`
+	// nodes on other machines can connect
+	NodesElsewhere bool
+	// the nodes added on the page, which can be deleted on it, too
+	PageNodes map[string]*pageNode `json:"-"`
 	// what there is to answer with
 	Scenarios         []scenarioView
 	ScenariosReadOnly string `json:",omitempty"`
@@ -698,7 +757,8 @@ func audio(store *voicemail.Store) http.HandlerFunc {
 }
 
 // sound serves one of the owner's sound files (GET) or puts the body in its
-// place (POST). The nodes need not be told: they open it for every call.
+// place (POST). The nodes that share the directory need not be told: they
+// open it for every call.
 func sound(store *sounds.Store) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		name := r.URL.Query().Get("name")

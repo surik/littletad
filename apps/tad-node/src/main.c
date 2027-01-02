@@ -28,7 +28,8 @@ static const char usage[] =
     "TAD_SIP_TRANSPORT, TAD_BIND_ADDR, TAD_PUBLIC_ADDR, TAD_RTP_PORTS,\n"
     "TAD_MAX_CALLS, TAD_RECORDINGS_DIR, TAD_SOUNDS_DIR, TAD_LOG_LEVEL,\n"
     "TAD_LOG_FORMAT (text or json), TAD_REG_RETRY_S, and the\n"
-    "control plane: TAD_CONTROL_URL, TAD_NODE_ID, TAD_NODE_TOKEN.\n"
+    "control plane: TAD_CONTROL_URL, TAD_CONTROL_CA, TAD_NODE_ID,\n"
+    "TAD_NODE_TOKEN, TAD_FILES (shared or remote), TAD_CACHE_DIR.\n"
     "Without FILE the node waits for its accounts from the control plane.\n";
 
 static int bad_usage(const char *fmt, const char *arg)

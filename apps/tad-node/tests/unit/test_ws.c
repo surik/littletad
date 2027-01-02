@@ -12,25 +12,33 @@
 static void test_url(void)
 {
     char host[64], path[64];
-    int port;
+    int port, tls;
 
-    CHECK(ws_parse_url("ws://control:8080/v1/node", host, sizeof(host), &port,
+    CHECK(ws_parse_url("ws://control:8080/v1/node", &tls, host, sizeof(host), &port,
                        path, sizeof(path)) == 0);
     CHECK_STR(host, "control");
     CHECK(port == 8080);
     CHECK_STR(path, "/v1/node");
 
-    CHECK(ws_parse_url("ws://10.0.0.1", host, sizeof(host), &port,
+    CHECK(ws_parse_url("ws://10.0.0.1", &tls, host, sizeof(host), &port,
                        path, sizeof(path)) == 0);
     CHECK_STR(host, "10.0.0.1");
     CHECK(port == 80);
     CHECK_STR(path, "/");
 
-    CHECK(ws_parse_url("wss://x/", host, sizeof(host), &port, path, sizeof(path)) != 0);
-    CHECK(ws_parse_url("ws://:80/", host, sizeof(host), &port, path, sizeof(path)) != 0);
-    CHECK(ws_parse_url("ws://x:0/", host, sizeof(host), &port, path, sizeof(path)) != 0);
-    CHECK(ws_parse_url("ws://x:99999/", host, sizeof(host), &port, path, sizeof(path)) != 0);
-    CHECK(ws_parse_url("ws://x:12a/", host, sizeof(host), &port, path, sizeof(path)) != 0);
+    CHECK(!tls);
+    CHECK(ws_parse_url("wss://pbx.example.org/v1/node", &tls, host, sizeof(host),
+                       &port, path, sizeof(path)) == 0);
+    CHECK(tls && port == 443);
+    CHECK_STR(host, "pbx.example.org");
+    CHECK(ws_parse_url("wss://x:8443/", &tls, host, sizeof(host), &port, path, sizeof(path)) == 0);
+    CHECK(tls && port == 8443);
+    CHECK(ws_parse_url("https://x/", &tls, host, sizeof(host), &port, path, sizeof(path)) != 0);
+    CHECK(ws_parse_url("wss://user@x/", &tls, host, sizeof(host), &port, path, sizeof(path)) != 0);
+    CHECK(ws_parse_url("ws://:80/", &tls, host, sizeof(host), &port, path, sizeof(path)) != 0);
+    CHECK(ws_parse_url("ws://x:0/", &tls, host, sizeof(host), &port, path, sizeof(path)) != 0);
+    CHECK(ws_parse_url("ws://x:99999/", &tls, host, sizeof(host), &port, path, sizeof(path)) != 0);
+    CHECK(ws_parse_url("ws://x:12a/", &tls, host, sizeof(host), &port, path, sizeof(path)) != 0);
 }
 
 static void test_accept(void)

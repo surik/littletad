@@ -99,7 +99,7 @@ func TestAccountViews(t *testing.T) {
 // An expected node that is not connected is listed, with its accounts and
 // a problem.
 func TestSnapshotOffline(t *testing.T) {
-	r := NewRegistry(Config{Nodes: []string{"home"}, ConfigureFor: func(string) proto.Configure {
+	r := NewRegistry(Config{Nodes: func() []string { return []string{"home"} }, ConfigureFor: func(string) proto.Configure {
 		return proto.Configure{Accounts: []proto.Account{{Account: "trunk", User: "u", Registrar: "sip:r"}}}
 	}})
 	s := r.Snapshot()

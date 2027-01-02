@@ -1,0 +1,14 @@
+{
+  "nodes": {
+    "speedport": {"accounts": [
+      {"account": "menu", "user": "menu", "domain": "demo.invalid", "scenario": "menu.json"}
+    ]},
+    "home": {"accounts": [
+      {"account": "menu", "user": "menu", "domain": "demo.invalid", "scenario": "menu.json"},
+      {"account": "machine", "user": "machine", "domain": "demo.invalid",
+       "scenario": {"format": 1, "start": "msg", "blocks": {
+         "msg": {"type": "record", "prompt": {"files": ["bye.wav"]}, "mailbox": "home", "next": "end"},
+         "end": {"type": "hangup"}}}}
+    ]}
+  }
+}

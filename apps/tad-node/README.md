@@ -20,8 +20,8 @@ cmake --build build --target tad-node -j
 ./build/tad-node --version
 ```
 
-macOS (Homebrew): `brew install cmake opus openssl`.
-Debian/Ubuntu: `apt install build-essential cmake patch libssl-dev libopus-dev uuid-dev`.
+macOS (Homebrew): `brew install cmake opus openssl` (curl comes with macOS).
+Debian/Ubuntu: `apt install build-essential cmake patch libssl-dev libcurl4-openssl-dev libopus-dev uuid-dev`.
 
 ### Docker
 
@@ -88,12 +88,13 @@ unknown fields are errors, naming the field. It has the same accounts as
 
 | Key | Meaning |
 |---|---|
-| `node.id`, `node.control_url` | this node's id and the control plane's `ws://` URL (the token is only `TAD_NODE_TOKEN`) |
+| `node.id`, `node.control_url` | this node's id and the control plane's `ws://` or `wss://` URL (the token is only `TAD_NODE_TOKEN`) |
+| `node.control_ca` | see `TAD_CONTROL_CA` below |
 | `node.log_level` (0–6), `node.log_format` (`text` \| `json`) | logging |
 | `node.max_calls` | concurrent calls, capped by the build option `TAD_MAX_CALLS` (default 256) |
 | `node.threads` | SIP worker threads, 0: the main thread polls |
 | `node.bind`, `node.port`, `node.transport` (`udp` \| `tcp` \| `udp+tcp`), `node.public_addr` | sockets; `public_addr` is written into Contact, Via and SDP (behind NAT or Docker port mapping) |
-| `node.vad`, `node.recordings_dir`, `node.sounds_dir` (your sound files), `node.max_room_members` (max conference members), `node.rtcp_timeout_s` (hang up when neither RTP nor RTCP arrived for that long, 0 disables), `node.rtp_ports` (`"MIN-MAX"` or `"MIN-"`, MIN even) | media |
+| `node.vad`, `node.recordings_dir`, `node.sounds_dir` (your sound files), `node.files` and `node.cache_dir` (see `TAD_FILES` below), `node.max_room_members` (max conference members), `node.rtcp_timeout_s` (hang up when neither RTP nor RTCP arrived for that long, 0 disables), `node.rtp_ports` (`"MIN-MAX"` or `"MIN-"`, MIN even) | media |
 | `node.timers` | SIP `t1`, `t2`, `t4` in ms |
 | `codecs` | names as in `node.configure`, best first: `PCMA/8000`, `PCMU/8000`, `G722/16000`, `GSM/8000`, `iLBC/8000`; the others are off |
 | `dtmf_methods` | default for accounts without their own: any of `rfc4733`, `info`, `inband` (default `rfc4733`, `info`) |
@@ -114,10 +115,12 @@ and a change takes a restart (drain the node first).
 | `TAD_MAX_CALLS` | `node.max_calls` | concurrent calls |
 | `TAD_RECORDINGS_DIR` | `node.recordings_dir` | recordings |
 | `TAD_SOUNDS_DIR` | `node.sounds_dir` | your sound files (default `/var/lib/littletad/sounds`) |
+| `TAD_FILES`, `TAD_CACHE_DIR` | `node.files`, `node.cache_dir` | a node that shares no directories with the control plane, see below |
 | `TAD_LOG_LEVEL` | `node.log_level` | 0–6 |
 | `TAD_LOG_FORMAT` | `node.log_format` | `text` (default): pjlib's lines; `json`: one object per line, `{"time","level","app":"node","src","call","msg"}`, as the control plane writes them |
 | `TAD_REG_RETRY_S` | | registration retries after a failure: `FIRST,NEXT` seconds (default `10,60`) |
 | `TAD_CONTROL_URL`, `TAD_NODE_ID` | `node.control_url`, `node.id` | control plane connection, see below |
+| `TAD_CONTROL_CA` | `node.control_ca` | the CAs to trust for `wss://`, see below |
 | `TAD_NODE_TOKEN` | | the connection's token (never in the file) |
 
 An incoming INVITE goes to the account that answers the number it names
@@ -149,9 +152,11 @@ these are set in the environment:
 
 | Variable | Meaning |
 |---|---|
-| `TAD_CONTROL_URL` | `ws://host:port/path` of the control plane |
+| `TAD_CONTROL_URL` | `ws://host:port/path` of the control plane, in a network you trust; `wss://host/path` with TLS |
+| `TAD_CONTROL_CA` | with `wss://`: a PEM file with the CAs to trust, in place of the system's. The server's certificate and the name in it are always checked |
 | `TAD_NODE_ID` | this node's id (default `node`) |
-| `TAD_NODE_TOKEN` | its token |
+| `TAD_FILES` | `remote` for a node on another machine: it loads your sounds from the control plane into `TAD_CACHE_DIR` (default `/var/lib/littletad/cache`), and sends messages and recordings of rooms there, after which it deletes them (protocol.md 3.5); `shared`, the default, when both see the same directories |
+| `TAD_NODE_TOKEN` | its token; a must where the control plane is reached through a proxy |
 
 The prototype control plane is in [apps/tad-control](../tad-control/README.md).
 
@@ -174,7 +179,8 @@ menu is [demo/menu.json](../../demo/menu.json). A conference by PIN:
 `tad-node --analyze=FILE` checks a scenario and lists its blocks;
 errors name the place (`blocks.pin.next: no block "rom"`). Sound files are
 looked up in the sounds directory (`node.sounds_dir`, by default
-`/var/lib/littletad/sounds`), then among those that came with the package
+`/var/lib/littletad/sounds`), with `TAD_FILES=remote` then among those loaded
+from the control plane, then among those that came with the package
 (`/usr/share/littletad/sounds`), then relative to the working directory. INVITE headers have no fixed meaning; a
 scenario can use any of them as `${header.NAME}`.
 

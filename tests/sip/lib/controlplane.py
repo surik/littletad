@@ -26,7 +26,13 @@ SUBPROTOCOL = "tad-control.1"
 
 
 class ControlPlane:
-    def __init__(self, configure=None, heartbeat_s=10, auto_answer=True):
+    """tls: an ssl.SSLContext, for wss://. token: refuse a connection
+    without it, with 401."""
+
+    def __init__(self, configure=None, heartbeat_s=10, auto_answer=True,
+                 tls=None, token=None):
+        self.token = token
+        self.refused = 0
         self.configure = configure if configure is not None else {}
         self.heartbeat_s = heartbeat_s
         self.auto_answer = auto_answer
@@ -42,9 +48,10 @@ class ControlPlane:
         self._ids = itertools.count(1)
         self._connected = threading.Event()
         self._server = serve(self._handler, "0.0.0.0", 0,
-                             subprotocols=[SUBPROTOCOL], ping_interval=None)
+                             subprotocols=[SUBPROTOCOL], ping_interval=None,
+                             ssl=tls, process_request=self._admit)
         self.port = self._server.socket.getsockname()[1]
-        self.url = f"ws://{socket.gethostname()}:{self.port}/v1/node"
+        self.url = f"{'wss' if tls else 'ws'}://{socket.gethostname()}:{self.port}/v1/node"
         self._thread = threading.Thread(target=self._server.serve_forever,
                                         daemon=True)
         self._thread.start()
@@ -54,6 +61,13 @@ class ControlPlane:
         self._thread.join(2)
 
     # -- connection ------------------------------------------------------------
+    def _admit(self, conn, request):
+        if self.token is None or \
+                request.headers.get("Authorization") == "Bearer " + self.token:
+            return None
+        self.refused += 1
+        return conn.respond(401, "no\n")
+
     def _send(self, msg):
         with self._send_lock:
             self._conn.send(json.dumps(msg))

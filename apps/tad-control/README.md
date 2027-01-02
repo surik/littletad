@@ -26,7 +26,9 @@ tab. The tabs, each with an address of its own:
   its scenario (by file name) and the start of it in words; accounts without a
   registrar are folded away.
 - Sounds (`/#sounds`): the sound files the scenarios play, and your own ones.
-- Nodes (`/#nodes`).
+- Nodes (`/#nodes`). With `TAD_NODES_URL=wss://HOST/v1/node`, where nodes on other
+  machines connect, it adds them, too: it makes a token and shows the files that start the
+  node there ([how](../../deploy/all-in-one/README.md#a-node-on-another-machine)).
 
 Its buttons mute and unmute a participant, remove one from a
 room, end a room (every call in it is hung up), call somebody into a room,
@@ -100,8 +102,8 @@ With `-recordings DIR` the page also lists the messages callers left
 who called and when, new ones marked; Play marks a message as heard, Delete
 removes it for good. `DIR` is a directory the nodes write to as well, each
 in `DIR/<node id>` (its `TAD_RECORDINGS_DIR`), under a user id that lets both
-write; the compose stack does this with a volume. Messages of a node on
-another machine are not fetched yet.
+write; the compose stack does this with a volume. A node on another machine
+(`TAD_FILES=remote`) sends its messages, and they are put there, too.
 
 ```sh
 curl 'localhost:8080/api/status'          # "Messages", the newest first
@@ -127,7 +129,9 @@ With `-sounds DIR` the page lists the sound files the scenarios play, with the
 blocks that play each, and your own ones: record one in the browser, upload
 one, listen to it, delete it. `DIR` is the nodes' sounds directory
 (`node.sounds_dir`), where a file replaces the one of the same name that came
-with the node; the next call plays it, and nothing has to be restarted. If
+with the node; the next call plays it, and nothing has to be restarted. A node
+on another machine (`TAD_FILES=remote`) loads what changed a few seconds later; the
+page says so if it could not. If
 `DIR` cannot be written, the page shows and plays the files only. A name with
 a variable in it (`${...}`) is not listed. The browser turns what it can read
 into the one format taken here, WAV, 16 bit mono at 8 kHz, up to 5 minutes; a

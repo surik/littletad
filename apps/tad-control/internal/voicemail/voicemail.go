@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // Package voicemail reads the messages callers left. The nodes write them
-// (docs/protocol.md 5.4) into a directory both sides see:
+// (docs/protocol.md 6.1) into a directory both sides see, or
+// send them to us (Receive):
 //
 //	DIR/<node id>/voicemail/<mailbox>/<id>.wav
 //	DIR/<node id>/voicemail/<mailbox>/<id>.json   who called, when, how long
@@ -26,6 +27,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -82,6 +84,10 @@ func (s *Store) Rooms() *Store {
 	}
 	return &Store{s.root, "rooms", roomName}
 }
+
+// receiving are the recordings being sent to us (Receive), by path: of two
+// requests for the same one, one is left over from a broken connection.
+var receiving sync.Map
 
 var (
 	nodeName    = regexp.MustCompile(`^[A-Za-z0-9_-][A-Za-z0-9._-]*$`)

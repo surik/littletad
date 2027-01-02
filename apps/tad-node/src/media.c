@@ -9,6 +9,7 @@
 #include <unistd.h>
 #include <pjsua-lib/pjsua.h>
 
+#include "files.h"
 #include "node.h"
 #include "remote.h"
 #include "session.h"
@@ -169,11 +170,13 @@ static void play_attach(tad_session_t *s, tad_leg_t leg, int tag)
         pjsua_conf_connect(p->port, pjsua_recorder_get_conf_port(s->recorder));
 }
 
-/* A sound file: your own before the one that came with the package, so a
- * file of the same name replaces it. */
+/* A sound file: your own, put here or loaded from the control plane, before
+ * the one that came with the package, so a file of the same name replaces
+ * it. */
 int tad_sound_path(const char *file, char path[256])
 {
-    const char *const dirs[] = { settings()->sounds_dir, TAD_STOCK_SOUNDS_DIR };
+    const char *const dirs[] = { settings()->sounds_dir, files_sounds_dir(),
+                                 TAD_STOCK_SOUNDS_DIR };
 
     for (unsigned i = 0; file[0] != '/' && i < PJ_ARRAY_SIZE(dirs); i++)
         if (dirs[i][0] &&
@@ -304,7 +307,7 @@ void tad_set_recording_observer(void (*fn)(const tad_recording_t *r))
 }
 
 /* mkdir -p: every directory of path up to the last slash. */
-static void make_dirs(char *path)
+void tad_make_dirs(char *path)
 {
     for (char *p = path + 1; *p; p++) {
         if (*p != '/')
@@ -328,7 +331,7 @@ int tad_recorder_open(pj_pool_t *pool, const char *name, pj_str_t *path,
     }
     /* pjsua tells the format by the extension: written as .part.wav */
     pj_ansi_snprintf(buf, sizeof(buf), "%s/%s.part.wav", dir, name);
-    make_dirs(buf);
+    tad_make_dirs(buf);
     pj_strdup2_with_null(pool, path, buf);
     if (pjsua_recorder_create(path, 0, NULL, -1, 0, id) != PJ_SUCCESS) {
         PJ_LOG(2, (TAD_NAME, "cannot record to %s", buf));
@@ -418,8 +421,10 @@ static void finished(void *data)
     r.file = strncmp(f->file, dir, dl) == 0 ? f->file + dl : f->file;
     while (*r.file == '/' && r.file != f->file)
         r.file++;
-    if (f->note)
+    if (f->note) {
         write_note(f->note, f->file, &r);
+        files_recorded();
+    }
     PJ_LOG(3, (TAD_NAME, "recording %s done: %s, %u ms", r.rec_id, r.file,
                r.duration_ms));
     if (recording_observer)

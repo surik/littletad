@@ -189,7 +189,7 @@ def test_an_address_that_never_answers(start_node):
     """Packets to the control plane vanish: the node still stops at once."""
     node = start_node([], env={"TAD_CONTROL_URL": "ws://192.0.2.1:8080/v1/node",
                                "TAD_LOG_LEVEL": "4"})
-    assert node.wait_log("connect failed", 15), node.logs()[-2000:]
+    assert node.wait_log("cannot connect", 15), node.logs()[-2000:]
     time.sleep(1.5)                     # in the next attempt by now
     t0 = time.monotonic()
     node.signal("SIGTERM")

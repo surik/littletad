@@ -51,6 +51,8 @@ out; for what is not given the default applies.
 | `node.vad` | false | `true` or `false` |
 | `node.recordings_dir` | `./` | directory for recordings |
 | `node.sounds_dir` | `/var/lib/littletad/sounds` | your own sound files (M6) |
+| `node.files` | `shared` | `remote`: no directories shared with the control plane (protocol.md, 3.5) |
+| `node.cache_dir` | `/var/lib/littletad/cache` | with `remote`: the sounds it loaded |
 | `node.max_room_members` | 10 | maximum members of one conference room |
 | `node.rtcp_timeout_s` | 30 | media watchdog, seconds (M7) |
 | `node.rtp_ports` | `4000-` | RTP/RTCP port range `"MIN-MAX"` or `"MIN-"` (M9) |
@@ -67,6 +69,7 @@ stops the start with a message.
 | Variable | Default | Meaning |
 |---|---|---|
 | `TAD_CONTROL_URL`, `TAD_NODE_ID`, `TAD_NODE_TOKEN` | —, `node`, — | control plane connection (protocol.md, 2.1) |
+| `TAD_CONTROL_CA` | the system's CAs | PEM file with the CAs to trust for `wss://`, in place of the system's |
 | `TAD_SIP_PORT` | file or 5060 | SIP port |
 | `TAD_SIP_TRANSPORT` | file or `udp` | `udp`, `tcp`, `udp+tcp` |
 | `TAD_BIND_ADDR` | file or 0.0.0.0 | bind address |
@@ -75,6 +78,7 @@ stops the start with a message.
 | `TAD_MAX_CALLS` | file or 10 | concurrent calls, capped like `node.max_calls` |
 | `TAD_RECORDINGS_DIR` | file or `./` | recordings |
 | `TAD_SOUNDS_DIR` | file or `/var/lib/littletad/sounds` | your own sound files |
+| `TAD_FILES`, `TAD_CACHE_DIR` | file or `shared`, `/var/lib/littletad/cache` | see `node.files`, `node.cache_dir` |
 | `TAD_LOG_LEVEL` | file or 3 | 0–6 |
 | `TAD_LOG_FORMAT` | file or `text` | `text` or `json` |
 | `TAD_REG_RETRY_S` | `10,60` | registration retries (S12): seconds to the first retry after a failure, then between retries; `N` alone for both |
@@ -226,6 +230,8 @@ node-driven calls through their events (S19).
 | V5 | A message is a complete WAV file with a JSON note next to it (caller, called number, time, length), and `recording.done` for the control plane. | `test_voicemail::test_greeting_beep_message` |
 | V6 | A sound file saved on the control plane's page is what the next call hears, on every node that shares the sounds directory, without a restart; deleting it brings back the one that came with the node. The page changes nothing in a directory it cannot write. | `all-in-one::test_own_greeting_from_the_page`, `TestSounds`, `sounds.TestReadOnly` |
 | V7 | With the speech server, which is optional, the page makes a sound from text in one of its voices; it is saved like a recording, and calls do not need the server. The text goes nowhere else: the server has no way out of its network. Without it the page does not offer this. | `all-in-one::test_sound_from_text` (`SPEECH=1`), `test_no_speech_server`, `TestSpeech`, `speech.TestSpeak` |
+| V8 | A node with `TAD_FILES=remote` sends its messages and the recordings of rooms to the control plane, the oldest first, and deletes them only when they have arrived; without a connection, and through a restart, they wait. A full mailbox counts those at the control plane. | `test_files` |
+| V9 | Such a node loads the owner's sounds from there; a call never waits for one, and hears the old one until the new one is complete. | `test_files` |
 
 ## 9. Gaps to close
 

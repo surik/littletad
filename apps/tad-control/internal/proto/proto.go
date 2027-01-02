@@ -59,6 +59,28 @@ type Hello struct {
 		MaxCalls int `json:"max_calls"`
 	} `json:"capacity"`
 	Calls []LiveCall `json:"calls"`
+	// Files: FilesRemote if the node shares no directories with us; else
+	// "shared", or empty from an older node
+	Files string `json:"files,omitempty"`
+}
+
+// FilesRemote: sounds and recordings go over HTTP (docs/protocol.md 3.5).
+const FilesRemote = "remote"
+
+// SoundFile is one of the owner's sounds, for a node that loads them.
+type SoundFile struct {
+	File   string `json:"file"`
+	SHA256 string `json:"sha256"`
+	Bytes  int64  `json:"bytes"`
+}
+
+// SoundsLoaded is the data of node.sounds.
+type SoundsLoaded struct {
+	Files   int `json:"files"`
+	Missing []struct {
+		File  string `json:"file"`
+		Error string `json:"error"`
+	} `json:"missing"`
 }
 
 // LiveCall is a call that was on the node when it connected.
@@ -105,7 +127,8 @@ type Heartbeat struct {
 	Rooms      int      `json:"rooms"`
 	Streams    int      `json:"streams"`
 	Recordings int      `json:"recordings"`
-	CPU        *float64 `json:"cpu,omitempty"` // absent where not measured
+	Waiting    int      `json:"waiting,omitempty"` // recordings not sent to us yet (FilesRemote)
+	CPU        *float64 `json:"cpu,omitempty"`     // absent where not measured
 	Draining   bool     `json:"draining"`
 }
 
@@ -231,6 +254,9 @@ type Configure struct {
 	IncomingTimeoutMS int       `json:"incoming_timeout_ms,omitempty"`
 	Fallback          *Fallback `json:"fallback,omitempty"`
 	Rooms             []Room    `json:"rooms,omitempty"`
+	// Sounds are all the node is to have; nil: as they are. Only for a node
+	// with FilesRemote.
+	Sounds []SoundFile `json:"sounds,omitzero"`
 }
 
 // Room is a conference room callers find by its PIN.

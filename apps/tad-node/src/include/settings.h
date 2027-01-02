@@ -113,6 +113,9 @@ typedef struct {
     pj_bool_t   vad;
     tad_text_t   recordings_dir;
     tad_text_t   sounds_dir;
+    pj_bool_t   files_remote;      /* no directories shared with the control
+                                    * plane (files.h) */
+    tad_text_t   cache_dir;         /* then: what it gave us */
     unsigned    room_size;
     unsigned    rtcp_timeout;
     unsigned    rtp_min, rtp_max;  /* rtp_max 0: no upper bound */
@@ -128,6 +131,7 @@ typedef struct {
 
     /* control plane */
     tad_text_t   control_url;
+    tad_text_t   control_ca;        /* empty: the system's CAs */
     tad_word_t   node_id;
     tad_text_t   node_token;
 

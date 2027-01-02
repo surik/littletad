@@ -134,6 +134,8 @@ jobs:
           name: tad-node-dev
       - run: docker load < image.tar.gz
       - run: SKIP_NODE_BUILD=1 tests/all-in-one/run.sh -q
+      - name: A node on another machine
+        run: SKIP_BUILD=1 tests/remote-node/run.sh
 
   # Not needed by the others: it downloads Piper's sources and the voices from somebody else's site
   speech:

@@ -214,28 +214,35 @@
     .small-form button.on { background: var(--dan); color: #fff; border-color: var(--dan); }
 
     /* a choice on top, then fields, two in a row where they are short */
-    dialog:is(#account, #mail, #scenario, #sound, #room, #invitation) { width: min(30rem, 94vw); }
-    :is(#account, #mail, #scenario, #sound, #room, #invitation) .pick:not([hidden]) { display: flex; flex-wrap: wrap; gap: .4rem; margin: 0 0 .7rem; padding: 0; border: 0; }
-    :is(#account, #mail, #scenario, #sound, #room, #invitation) .pick label { margin: 0; padding: .25rem .8rem; border: 1px solid var(--line); border-radius: 6px; color: var(--t); cursor: pointer; }
-    :is(#account, #mail, #scenario, #sound, #room, #invitation) .pick label:has(:checked) { color: var(--acc); background: var(--accbg); border-color: var(--acc); }
-    :is(#account, #mail, #scenario, #sound, #room, #invitation) .pick label:has(:focus-visible) { outline: 2px solid var(--acc); outline-offset: 1px; }
-    :is(#account, #mail, #scenario, #sound, #room, #invitation) .pick input { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; opacity: 0; pointer-events: none; }
-    :is(#account, #mail, #scenario, #sound, #room, #invitation) .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 .9rem; }
-    :is(#account, #mail, #scenario, #sound, #room, #invitation) :is(input, select) { height: 2.4rem; }
-    :is(#account, #mail, #scenario, #sound, #room, #invitation) .grid .hint { grid-column: 1 / -1; }
-    :is(#account, #mail, #scenario, #sound, #room, #invitation) .rest { border-top: 1px solid var(--line); padding-top: .7rem; }
-    @media (max-width: 30rem) { :is(#account, #mail, #scenario, #sound, #room, #invitation) .grid { grid-template-columns: minmax(0, 1fr); } }
+    dialog:is(#account, #mail, #scenario, #sound, #room, #invitation, #node) { width: min(30rem, 94vw); }
+    :is(#account, #mail, #scenario, #sound, #room, #invitation, #node) .pick:not([hidden]) { display: flex; flex-wrap: wrap; gap: .4rem; margin: 0 0 .7rem; padding: 0; border: 0; }
+    :is(#account, #mail, #scenario, #sound, #room, #invitation, #node) .pick label { margin: 0; padding: .25rem .8rem; border: 1px solid var(--line); border-radius: 6px; color: var(--t); cursor: pointer; }
+    :is(#account, #mail, #scenario, #sound, #room, #invitation, #node) .pick label:has(:checked) { color: var(--acc); background: var(--accbg); border-color: var(--acc); }
+    :is(#account, #mail, #scenario, #sound, #room, #invitation, #node) .pick label:has(:focus-visible) { outline: 2px solid var(--acc); outline-offset: 1px; }
+    :is(#account, #mail, #scenario, #sound, #room, #invitation, #node) .pick input { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; opacity: 0; pointer-events: none; }
+    :is(#account, #mail, #scenario, #sound, #room, #invitation, #node) .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 .9rem; }
+    :is(#account, #mail, #scenario, #sound, #room, #invitation, #node) :is(input, select) { height: 2.4rem; }
+    :is(#account, #mail, #scenario, #sound, #room, #invitation, #node) .grid .hint { grid-column: 1 / -1; }
+    :is(#account, #mail, #scenario, #sound, #room, #invitation, #node) .rest { border-top: 1px solid var(--line); padding-top: .7rem; }
+    @media (max-width: 30rem) { :is(#account, #mail, #scenario, #sound, #room, #invitation, #node) .grid { grid-template-columns: minmax(0, 1fr); } }
 
     /* a field and its button */
     .small-form .with { display: flex; gap: .4rem; margin-top: .2rem; }
     .small-form .with input { flex: 1; min-width: 0; margin: 0; }
 
-    :is(#sound, #invitation) textarea { display: block; width: 100%; box-sizing: border-box; margin-top: .2rem; padding: .4rem .5rem; font: inherit; font-size: 14px; color: var(--t); background: var(--card); border: 1px solid var(--line); border-radius: 6px; resize: vertical; }
+    :is(#sound, #invitation, #node) textarea { display: block; width: 100%; box-sizing: border-box; margin-top: .2rem; padding: .4rem .5rem; font: inherit; font-size: 14px; color: var(--t); background: var(--card); border: 1px solid var(--line); border-radius: 6px; resize: vertical; }
     .small-form .ok { color: var(--ok); margin: 0 0 .7rem; font-size: 13px; }
     .small-form .btns .sp { flex: 1; }
     #mail .btns { flex-wrap: wrap; }
     .small-form :is(input, select):disabled { opacity: 1; background: transparent; }
     .small-form input:disabled::placeholder { opacity: 0; }
+
+    /* a node: its files, each with its button */
+    #node textarea { font: 12.5px/1.45 ui-monospace, Menlo, monospace; white-space: pre; overflow: auto; }
+    #node ol { margin: 0 0 .7rem; padding-left: 1.2rem; font-size: 13px; }
+    #node li { margin: 0 0 .7rem; }
+    #node li .acts { display: flex; gap: .4rem; margin-top: .4rem; }
+    #node a.btn { display: inline-flex; align-items: center; margin-left: 0; }
 
     /* a new scenario: the ready ones, one under the other */
     #scenario .kinds { margin: 0 0 .7rem; padding: 0; border: 0; }
@@ -631,6 +638,41 @@
         <button type="submit" id="sc-save" class="primary">Add</button>
       </div>
     </form>
+  </dialog>
+
+  <dialog id="node" class="small-form" aria-labelledby="no-title">
+    <h3 id="no-title"></h3>
+    <form id="no-form" autocomplete="off">
+      <p id="no-intro" class="muted"></p>
+      <label id="no-namebox">Name
+        <input id="no-name" required maxlength="64" pattern="[A-Za-z0-9_\-][A-Za-z0-9._\-]*" title="Letters, digits and . _ -" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="home"></label>
+      <div class="grid">
+        <label>That machine’s local address
+          <input id="no-address" inputmode="decimal" autocomplete="off" placeholder="192.168.1.20"></label>
+        <label>Voice prompts
+          <select id="no-prompts"><option value="en">English</option><option value="de">German</option><option value="ru">Russian</option></select></label>
+      </div>
+      <p class="muted">If you do not know the address yet, leave it empty and put it into .env there.</p>
+      <p id="no-err" class="err" role="alert" hidden></p>
+      <div class="btns">
+        <button type="button" id="no-cancel">Close</button>
+        <button type="submit" id="no-go" class="primary"></button>
+      </div>
+    </form>
+    <div id="no-done" hidden>
+      <p id="no-there" class="muted"></p>
+      <ol>
+        <li>Make an empty folder, and in it the file <b class="mono">compose.yaml</b>:
+          <span class="acts"><button type="button" data-copy="compose">Copy</button><a class="btn" id="no-file" download="compose.yaml">Download</a></span>
+          <textarea id="no-compose" rows="3" readonly aria-label="compose.yaml"></textarea></li>
+        <li>Next to it the file <b class="mono">.env</b>. It is shown only now: the token in it opens your SIP passwords.
+          <textarea id="no-env" rows="11" readonly aria-label=".env"></textarea>
+          <span class="acts"><button type="button" data-copy="env" class="primary">Copy</button></span></li>
+        <li>Start it there: <span class="mono">docker compose up -d</span></li>
+      </ol>
+      <p id="no-wait" role="status"></p>
+      <div class="btns"><button type="button" id="no-close">Close</button></div>
+    </div>
   </dialog>
 
   <dialog id="account" class="small-form">
@@ -1745,6 +1787,101 @@
       }
     });
 
+    // a node on another machine: [data-node-setup] asks what its files need (""
+    // for a new one, else the node that gets another token), then shows them,
+    // and waits for it to connect
+    var no = document.getElementById('node');
+    var noId = '', noTurn = 0, noTimer, noURL = '';
+    function no$(f) { return document.getElementById('no-' + f); }
+    function noSay(text) {
+      no$('err').textContent = text || '';
+      no$('err').hidden = !text;
+    }
+    document.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-node-setup]');
+      if (!b) return;
+      noTurn++;
+      noId = b.dataset.nodeSetup;
+      no$('form').reset();
+      noSay('');
+      no$('title').textContent = noId ? 'New token for node ' + noId : 'Add a node';
+      no$('intro').textContent = noId
+        ? 'The old token stops working at once. Until that machine has the new one, the node is not connected, and goes on with the accounts it has.'
+        : 'A node takes the calls where it stands, next to your router for example. It connects to this page by itself, so nothing has to be opened there.';
+      no$('namebox').hidden = !!noId;
+      no$('name').value = noId;
+      no$('go').textContent = noId ? 'Make a new token' : 'Add';
+      no$('go').disabled = false;
+      no$('form').hidden = false;
+      no$('done').hidden = true;
+      busy++;
+      no.showModal();
+    });
+    no$('form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var turn = noTurn;
+      noSay('');
+      no$('go').disabled = true;
+      fetch(noId ? '/api/node/token' : '/api/node/add', {method: 'POST', body: JSON.stringify({
+        node: no$('name').value.trim(), address: no$('address').value.trim(), prompts: no$('prompts').value})})
+        .then(function (r) {
+          return r.text().then(function (t) {
+            if (turn !== noTurn) return;
+            if (!r.ok) { noSay(t.trim() || r.statusText); return; }
+            noShow(JSON.parse(t));
+          });
+        })
+        .catch(function () { if (turn === noTurn) noSay('request failed'); })
+        .then(function () { if (turn === noTurn) no$('go').disabled = false; });
+    });
+    function noShow(d) {
+      no$('title').textContent = 'Node ' + d.node;
+      no$('there').textContent = noId
+        ? 'On that machine. If its folder is still there, only the line NODE_TOKEN in .env is new.'
+        : 'On that machine, which needs Docker:';
+      no$('compose').value = d.compose;
+      no$('env').value = d.env;
+      noURL = URL.createObjectURL(new Blob([d.compose], {type: 'application/yaml'}));
+      no$('file').href = noURL;
+      no$('form').hidden = true;
+      no$('done').hidden = false;
+      no$('wait').className = 'muted';
+      no$('wait').textContent = 'Waiting for the node to connect…';
+      no.scrollTop = 0;
+      noTimer = setInterval(function () {
+        var turn = noTurn;
+        fetch('/api/status', {cache: 'no-store'}).then(function (r) { return r.json(); }).then(function (s) {
+          if (turn !== noTurn || !s.Nodes.some(function (n) { return n.ID === d.node && !n.Offline; })) return;
+          clearInterval(noTimer);
+          no$('wait').className = 'ok';
+          no$('wait').textContent = 'The node is connected. Add a SIP account for it under Accounts.';
+        }).catch(function () {});
+      }, 2000);
+    }
+    no.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-copy]');
+      if (!b) return;
+      var text = no$(b.dataset.copy);
+      function done() { b.textContent = 'Copied'; setTimeout(function () { b.textContent = 'Copy'; }, 2000); }
+      function old() {
+        text.select();
+        if (document.execCommand('copy')) done();
+      }
+      if (!navigator.clipboard) { old(); return; }
+      navigator.clipboard.writeText(text.value).then(done, old);
+    });
+    no.addEventListener('close', function () {
+      noTurn++;
+      clearInterval(noTimer);
+      no$('env').value = '';
+      if (noURL) URL.revokeObjectURL(noURL);
+      noURL = '';
+      busy--;
+      refresh();
+    });
+    no$('cancel').addEventListener('click', function () { no.close(); });
+    no$('close').addEventListener('click', function () { no.close(); });
+
     // buttons: POST to data-api, after data-confirm if there is one
     document.addEventListener('click', function (e) {
       var b = e.target.closest('button[data-api]');
@@ -1828,9 +1965,11 @@
   <li>SIP account <b>{{.Account}}</b> on node <b>{{.Node}}</b>: registration failed{{if .Code}}, {{.Code}}{{end}}{{with why .Code}}: {{.}}{{end}}
     <span class="muted">{{with since .Since}}· for {{.}} {{end}}{{with .Numbers}}· {{join . ", "}} do not ring here{{end}}</span></li>
   {{else if eq .Kind "offline"}}
-  <li>Node <b>{{.Node}}</b> is not connected <span class="muted">· its accounts do not ring</span></li>
+  <li>Node <b>{{.Node}}</b> is not connected <span class="muted">· {{if .Idle}}it has no accounts yet{{else}}its accounts do not ring{{end}}</span></li>
   {{else if eq .Kind "draining"}}
   <li>Node <b>{{.Node}}</b> {{if .Drained}}is drained{{else}}is draining{{end}} <span class="muted">· it takes no new calls</span></li>
+  {{else if eq .Kind "sounds"}}
+  <li>Node <b>{{.Node}}</b> could not load {{len .Files}} sound{{if gt (len .Files) 1}}s{{end}}: {{.Why}} <span class="muted">· it tries again; until then callers hear the old ones · {{join .Files ", "}}</span></li>
   {{end}}
   {{end}}
 </ul>
@@ -2168,7 +2307,9 @@
 {{end}}
 
 <section id="nodes">
-<h2>Nodes</h2>
+<h2>Nodes
+  {{- if .NodesElsewhere}} <span class="muted">{{with .AccountsReadOnly}}view only: {{.}}{{else}}what takes the calls, here and on other machines{{end}}</span>
+  <button class="btn" data-node-setup=""{{if .AccountsReadOnly}} disabled{{end}}>Add node…</button>{{end}}</h2>
 {{if .Nodes}}
 <div class="wide">
   <table class="log">
@@ -2181,6 +2322,7 @@
         {{else if .Drained}}<span class="dot warn"></span>drained
         {{else if .Draining}}<span class="dot warn"></span>draining <span class="muted small">· {{len .Calls}} call(s) left</span>
         {{else}}<span class="dot ok"></span>online{{end}}
+        {{with .Load}}{{with .Waiting}}<div class="muted small">{{.}} recording{{if gt . 1}}s{{end}} not here yet</div>{{end}}{{end}}
       </td>
       <td class="nowrap">{{if not .Offline}}<span class="bar"><b style="width:{{fill (len .Calls) .MaxCalls}}%"></b></span>{{len .Calls}} / {{.MaxCalls}}{{end}}</td>
       <td>{{with .Load}}{{percent .CPU}}{{end}}</td>
@@ -2193,6 +2335,11 @@
         <button data-api="/api/drain?node={{q .ID}}"
                 data-confirm="Drain node {{.ID}}? It takes no new calls; the calls on it go on until they end.">Drain</button>
         {{end}}
+        {{$id := .ID}}{{if not $.AccountsReadOnly}}{{with index $.PageNodes .ID}}
+        {{if $.NodesElsewhere}}<button data-node-setup="{{$id}}">New token…</button>{{end}}
+        {{if not .Accounts}}<button class="danger" data-api="/api/node/delete?node={{q $id}}"
+                data-confirm="Delete node {{$id}}? Its token stops working. Recordings that still wait there do not get here any more; those that are here stay.">Delete</button>{{end}}
+        {{end}}{{end}}
       </td>
     </tr>
     {{end}}
@@ -2201,5 +2348,7 @@
 {{else}}
 <p class="muted">No nodes connected.</p>
 {{end}}
+{{if not .NodesElsewhere}}<p class="muted">A node can also stand on another machine, next to your router for example. For that this page needs a domain (WEB_DOMAIN) and WEB_NODES=1:
+  <a href="https://github.com/surik/littletad/blob/main/deploy/all-in-one/README.md#a-node-on-another-machine" target="_blank" rel="noopener noreferrer">how to</a>.</p>{{end}}
 </section>
 {{- end}}

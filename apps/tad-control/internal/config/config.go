@@ -47,6 +47,9 @@ type NodeFile struct {
 	DialAllow   []string        `json:"dial_allow,omitempty"`
 	DTMFMethods []string        `json:"dtmf_methods,omitempty"`
 	Accounts    []proto.Account `json:"accounts"`
+	// TokenSHA256 is of the token the page has made for this node, in hex. The
+	// token itself is only with the node.
+	TokenSHA256 string `json:"token_sha256,omitempty"`
 }
 
 // NodeIDs lists the nodes the file names, sorted.
@@ -57,6 +60,17 @@ func (f *File) NodeIDs() []string {
 	}
 	sort.Strings(ids)
 	return ids
+}
+
+// TokenSums are the SHA-256 sums of the tokens made on the page, by node id.
+func (f *File) TokenSums() map[string]string {
+	m := map[string]string{}
+	for id, n := range f.Nodes {
+		if n.TokenSHA256 != "" {
+			m[id] = n.TokenSHA256
+		}
+	}
+	return m
 }
 
 // For returns the accounts, dial_allow and dtmf_methods of node id: its own
@@ -110,6 +124,9 @@ func parse(path string, b []byte) (*File, error) {
 	for id, n := range f.Nodes {
 		if id == "" {
 			return nil, fmt.Errorf("%s: nodes: an empty node id", path)
+		}
+		if n.TokenSHA256 != "" && !reSHA256.MatchString(n.TokenSHA256) {
+			return nil, fmt.Errorf("%s: nodes.%s.token_sha256: 64 digits and letters a to f", path, id)
 		}
 		if err := prepare(path, fmt.Sprintf("nodes.%s.accounts", id), n.Accounts); err != nil {
 			return nil, err

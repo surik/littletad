@@ -22,6 +22,8 @@
 #                                 takes 250 MB of memory while it speaks
 #   SPEECH_LANG=de,en             its voices, 60 MB each: en, de, ru
 #                                 (else that of PROMPT_LANG)
+#   WEB_NODES=1                   nodes on other machines may connect, those added on
+#                                 the page under Nodes; only with WEB_DOMAIN
 #   TAD_VERSION=0.5               stay with one version; else the newest
 name: littletad
 
@@ -38,6 +40,8 @@ services:
       TAD_LOG_FORMAT: ${TAD_LOG_FORMAT:-text}
       TAD_PAGE_PASSWORD_SET: "1" # caddy, below, asks for it
       TAD_PAGE_URL: ${WEB_DOMAIN:+https://${WEB_DOMAIN:-}}
+      TAD_CONTROL_TOKENS: ${NODE_TOKENS:-} # home=TOKEN,office=TOKEN
+      TAD_NODES_URL: ${WEB_NODES:+wss://${WEB_DOMAIN:-}/v1/node}
       TAD_MESSAGES_DAYS: ${MESSAGES_DAYS:-0}
       TAD_SPEECH_URL: ${COMPOSE_PROFILES:+http://speech:8090}
       TZ: ${TZ:-}
@@ -95,6 +99,7 @@ services:
     environment:
       TAD_CONTROL_URL: ws://control:8080/v1/node
       TAD_NODE_ID: home
+      TAD_NODE_TOKEN: ${NODE_TOKEN:-}
       TAD_LOG_FORMAT: ${TAD_LOG_FORMAT:-text}
       TAD_PUBLIC_ADDR: ${PUBLIC_ADDR:?put PUBLIC_ADDR=ADDRESS into the file .env, the address of this machine in your network}
       TAD_RECORDINGS_DIR: /var/lib/littletad/recordings/home
@@ -125,6 +130,7 @@ services:
       WEB_DOMAIN: ${WEB_DOMAIN:-}
       WEB_EMAIL: ${WEB_EMAIL:-}
       WEB_USER: ${WEB_USER:-admin}
+      WEB_NODES: ${WEB_NODES:-}
       WEB_PASSWORD: ${WEB_PASSWORD:?put WEB_PASSWORD='a password for the page' into the file .env}
     volumes:
       - caddy-data:/data
@@ -168,6 +174,16 @@ services:
           site="$$WEB_DOMAIN"
           globals="$${WEB_EMAIL:+email $$WEB_EMAIL}"
         fi
+        nodes="respond 404"
+        case "$${WEB_NODES:-}" in
+          "") ;;
+          1) [ -n "$${WEB_DOMAIN:-}" ] || die "WEB_NODES: nodes get passwords over this connection, so it needs HTTPS: set WEB_DOMAIN"
+             # no password here, so the header: nothing of the page, however the path is written
+             nodes="reverse_proxy control:8080 {
+        			header_up X-Tad-Nodes-Only 1
+        		}" ;;
+          *) die "WEB_NODES=$$WEB_NODES: 1, or nothing" ;;
+        esac
         auth=""
         if [ -n "$$hash" ]; then
           auth="basic_auth {
@@ -182,10 +198,10 @@ services:
         	$$log
         }
         $$site {
-        	# the nodes' control channel stays on the stack's network
+        	# the nodes' control channel: on the stack's network only, or WEB_NODES
         	@node path /v1/node /v1/node/*
         	handle @node {
-        		respond 404
+        		$$nodes
         	}
         	handle /healthz {
         		reverse_proxy control:8080

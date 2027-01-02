@@ -337,14 +337,26 @@ func (r *Registry) Snapshot() Snapshot {
 		if s.Draining {
 			snap.Problems = append(snap.Problems, Problem{Kind: "draining", Node: n.ID, Drained: s.Drained})
 		}
+		if m := n.missing.Load(); m != nil && len(m.Missing) > 0 {
+			p := Problem{Kind: "sounds", Node: n.ID, Why: m.Missing[0].Error}
+			for _, f := range m.Missing {
+				p.Files = append(p.Files, f.File)
+			}
+			snap.Problems = append(snap.Problems, p)
+		}
 		snap.Nodes = append(snap.Nodes, s)
 	}
 	snap.Online = len(snap.Nodes)
-	for _, id := range r.cfg.Nodes {
+	var expected []string
+	if r.cfg.Nodes != nil {
+		expected = r.cfg.Nodes()
+	}
+	for _, id := range expected {
 		if !connected(snap.Nodes, id) {
+			accounts := r.configFor(id).Accounts
 			snap.Nodes = append(snap.Nodes, Status{ID: id, Offline: true})
-			snap.Problems = append(snap.Problems, Problem{Kind: "offline", Node: id})
-			snap.Accounts = append(snap.Accounts, accountViews(id, r.configFor(id).Accounts, nil, nil)...)
+			snap.Problems = append(snap.Problems, Problem{Kind: "offline", Node: id, Idle: len(accounts) == 0})
+			snap.Accounts = append(snap.Accounts, accountViews(id, accounts, nil, nil)...)
 		}
 	}
 	sort.Slice(snap.Nodes, func(i, j int) bool { return snap.Nodes[i].ID < snap.Nodes[j].ID })

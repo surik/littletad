@@ -1,0 +1,63 @@
+# SPDX-FileCopyrightText: 2026 Yury Gargay
+# SPDX-License-Identifier: MIT-0
+#
+# LittleTAD, a node on another machine: it takes the calls where it stands, next
+# to your router for example, and its server has the page. Put this file into an
+# empty folder, with a file .env next to it. "Add node…" on the page, under
+# Nodes, makes both; by hand .env is:
+#
+#   CONTROL_URL=wss://pbx.example.org/v1/node   the server
+#   NODE_ID=home                                the node's name there
+#   NODE_TOKEN=...                              its token, as good as your SIP passwords
+#   PUBLIC_ADDR=YOUR_ADDRESS                    this machine's address in its network: on a
+#                                               Mac "ipconfig getifaddr en0", on Linux
+#                                               "hostname -I"
+#
+# then: docker compose up -d. Nothing has to be opened to the internet here.
+# More: https://github.com/surik/littletad
+#
+# Optional in .env:
+#   PROMPT_LANG=de                language of the voice prompts: en, de, ru
+#   TAD_VERSION=0.6               stay with one version, that of the server; else the newest
+name: littletad-node
+
+services:
+  # copies the voice prompts and exits
+  prompts:
+    image: ${TAD_PROMPTS_IMAGE:-ghcr.io/surik/tad-prompts:${TAD_VERSION:-latest}}
+    restart: "no"
+    logging: {driver: local}
+    network_mode: none
+    environment:
+      PROMPT_LANG: ${PROMPT_LANG:-en}
+    volumes:
+      - prompts:/out
+
+  # takes the calls; accounts, scenarios and your own sounds come from the server
+  node:
+    image: ${TAD_NODE_IMAGE:-ghcr.io/surik/tad-node:${TAD_VERSION:-latest}}
+    restart: unless-stopped
+    logging: {driver: local}
+    depends_on:
+      prompts: {condition: service_completed_successfully}
+    environment:
+      TAD_CONTROL_URL: ${CONTROL_URL:?put CONTROL_URL=wss://SERVER/v1/node into the file .env}
+      TAD_NODE_ID: ${NODE_ID:?put NODE_ID=NAME into the file .env, the name of this node on the page}
+      TAD_NODE_TOKEN: ${NODE_TOKEN:?put NODE_TOKEN=TOKEN into the file .env, from the page}
+      TAD_FILES: remote
+      TAD_LOG_FORMAT: ${TAD_LOG_FORMAT:-text}
+      TAD_PUBLIC_ADDR: ${PUBLIC_ADDR:?put PUBLIC_ADDR=ADDRESS into the file .env, the address of this machine in its network}
+      TAD_SIP_PORT: "5060"
+      TAD_RTP_PORTS: 4000-4049
+      TAD_MAX_CALLS: "25" # a call takes two RTP ports
+    volumes:
+      - prompts:/usr/share/littletad/sounds:ro
+      - data:/var/lib/littletad
+    ports:
+      - "5060:5060/udp"
+      - "5060:5060/tcp"
+      - "4000-4049:4000-4049/udp"
+
+volumes:
+  prompts:     # the voice prompts
+  data:        # recordings until the server has them, and your own sounds

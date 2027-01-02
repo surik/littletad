@@ -6,6 +6,7 @@ import pytest
 
 from lib import nodes
 from lib.controlplane import ControlPlane
+from lib.filesrv import Files
 from lib.link import Link
 from lib.sipua import UA
 
@@ -57,12 +58,19 @@ def start_node():
 def plane(start_node):
     """plane(configure, **kw) -> (control plane, node, user agent), all
     connected; everything is closed after the test. The node connects
-    through cp.link, which can break (lib/link.py)."""
+    through cp.link, which can break (lib/link.py). With files, a dict of
+    sounds, it is a node that shares no directories (lib/filesrv.py)."""
     made = []
 
-    def _make(configure, heartbeat_s=10, env=None):
+    def _make(configure, heartbeat_s=10, env=None, files=None):
         cp = ControlPlane(configure=configure, heartbeat_s=heartbeat_s)
-        cp.link = Link(cp.port)
+        if files is not None:
+            cp.files = Files(cp.port)
+            cp.files.sounds.update(files)
+            configure.setdefault("sounds", cp.files.manifest())
+            env = {"TAD_FILES": "remote", **(env or {})}
+            made.append(cp.files)
+        cp.link = Link(cp.files.port if files is not None else cp.port)
         made.extend([cp.link, cp])
         node = start_node([], env={
             "TAD_CONTROL_URL": f"ws://{nodes.TESTER}:{cp.link.port}/v1/node",

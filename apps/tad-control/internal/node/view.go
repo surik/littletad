@@ -51,13 +51,16 @@ type FlowStep struct {
 
 // Problem is something the page lists on top, while it lasts.
 type Problem struct {
-	Kind    string // registration, offline, draining
+	Kind    string // registration, offline, draining, sounds
 	Node    string
 	Account string
 	Code    int
 	Since   time.Time
 	Numbers []string
 	Drained bool
+	Idle    bool     // offline, and it has no accounts that could ring
+	Files   []string // sounds the node could not load
+	Why     string   // the first of them, in the node's words
 }
 
 func connected(nodes []Status, id string) bool {

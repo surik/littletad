@@ -187,7 +187,7 @@ An answering machine: a greeting, a beep, then the caller's message.
 | `max_s` | 120 | the message ends after this long (1–600) |
 | `silence_s` | 5 | … or after this much silence (1–60); 0 = never |
 | `min_s` | 0 | a message shorter than this, from the first sound to the last, is thrown away (0–60); 0 keeps a single word |
-| `max_messages` | 100 | how many the mailbox holds on this node (1–1000) |
+| `max_messages` | 100 | how many messages of this node the mailbox holds (1–1000) |
 | `next` | | after a message |
 | `empty` | | nobody spoke; nothing is kept |
 | `full` | | the mailbox was full when the block began (the greeting is not played then), or the recording could not be started |
@@ -195,7 +195,8 @@ An answering machine: a greeting, a beep, then the caller's message.
 Hanging up ends the message and keeps it. Only the caller is recorded, not
 the greeting nor the beep. The message is a file on the node, with a note of
 who called and when (protocol.md 6.1.1). The control plane's page lists and
-plays the messages if it sees the node's recordings directory, and deletes
+plays the messages if it sees the node's recordings directory or the node sends them
+(`TAD_FILES=remote`), and deletes
 old ones if told to (`-messages-days`).
 
 ### `transfer`

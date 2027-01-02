@@ -11,7 +11,10 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
+
+	"littletad/tad-control/internal/proto"
 )
 
 // file is a WAV file of n bytes of samples, with the fields given.
@@ -169,5 +172,37 @@ func TestStaysInside(t *testing.T) {
 	}
 	if l := s.List(nil); len(l) != 0 {
 		t.Errorf("%+v", l)
+	}
+}
+
+func TestManifest(t *testing.T) {
+	if (*Store)(nil).Manifest() != nil {
+		t.Error("no directory, but a list")
+	}
+	s, dir := open(t)
+	if m := s.Manifest(); m == nil || len(m) != 0 {
+		t.Errorf("empty: %#v", m)
+	}
+	put := func(name, text string) {
+		t.Helper()
+		p := filepath.Join(dir, name)
+		if err := errors.Join(os.MkdirAll(filepath.Dir(p), 0o755), os.WriteFile(p, []byte(text), 0o644)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, n := range []string{"b.wav", "a/c.wav", ".hidden.wav", ".git/x.wav", "readme.txt", "new\nline.wav"} {
+		put(n, "abc")
+	}
+	if err := os.Symlink("/etc/hosts", filepath.Join(dir, "out.wav")); err != nil {
+		t.Fatal(err)
+	}
+	const abc = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+	want := []proto.SoundFile{{File: "a/c.wav", SHA256: abc, Bytes: 3}, {File: "b.wav", SHA256: abc, Bytes: 3}}
+	if m := s.Manifest(); !slices.Equal(m, want) {
+		t.Errorf("%+v", m)
+	}
+	put("b.wav", "other")
+	if m := s.Manifest(); len(m) != 2 || m[1].SHA256 == abc || m[1].Bytes != 5 {
+		t.Errorf("after a change: %+v", m)
 	}
 }

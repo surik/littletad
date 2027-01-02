@@ -152,6 +152,9 @@ upload a file.
 - **Sounds from text**, without your own voice: `COMPOSE_PROFILES=speech` in `.env`, then
   `docker compose up -d`. "From text" is then under "New sound…" on the page. It
   loads a voice of 60 MB and speaks on your machine.
+- **On a server, with the phone part at home**: with `WEB_DOMAIN` and `WEB_NODES=1`,
+  "Add node…" under Nodes gives you the two files for the machine next to your router
+  ([how it works](deploy/all-in-one/README.md#a-node-on-another-machine)).
 - **HTTPS**, days a message is kept and other settings: at the top of
   `compose.yaml`.
 
@@ -279,10 +282,11 @@ referring to the project, not for other products.
 |---|---|---|---|
 | pjproject 2.18 | `apps/tad-node/third_party/pjproject` (git submodule), with the fixes in `apps/tad-node/patches` | GPLv2 or later, or a commercial license from Teluu | Links into the node binary, so the node as distributed is under the GPL ("or later" lets it be GPLv3, like the rest of the repository). A closed binary would need the commercial license. |
 | cJSON 1.7.19 | `apps/tad-node/third_party/cjson` (git submodule) | MIT | JSON on the control channel and in `node.json`. |
+| libcurl 8 | the system's library (Debian's package in the image) | curl license (like MIT) | The node's connection to the control plane, with TLS. |
 | gorilla/websocket 1.5.3 | `apps/tad-control/go.mod` | BSD-2-Clause | Control plane only, not part of the node. |
 | pytest | test container only | MIT | Not part of the server. |
 | websockets | test container only | BSD-3-Clause | Fake control plane in the SIP tests. Not part of the server. |
 
-Third-party code is added only under MIT, BSD, Apache-2.0 or public
-domain, and only with a row in this table. Libraries under GPL with a paid
+Third-party code is added only under MIT (or licenses like it, as curl's), BSD,
+Apache-2.0 or public domain, and only with a row in this table. Libraries under GPL with a paid
 alternative license (for example mongoose) are not used.

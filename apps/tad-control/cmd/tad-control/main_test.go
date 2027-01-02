@@ -896,3 +896,21 @@ func TestRooms(t *testing.T) {
 		t.Errorf("delete: %d %q", w.Code, w.Body)
 	}
 }
+
+func TestNodesOnly(t *testing.T) {
+	say := func(s string) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { io.WriteString(w, s) })
+	}
+	h := nodesOnly(say("nodes"), say("all"))
+	for header, want := range map[string]string{"": "all", "1": "nodes"} {
+		r := httptest.NewRequest("GET", "/api/status", nil)
+		if header != "" {
+			r.Header.Set("X-Tad-Nodes-Only", header)
+		}
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Body.String() != want {
+			t.Errorf("%q: %s", header, w.Body)
+		}
+	}
+}
