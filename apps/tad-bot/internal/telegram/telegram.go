@@ -311,7 +311,11 @@ func (b *Bot) Edit(ctx context.Context, chat, id string, voice bool, text string
 	if voice {
 		method, field = "editMessageCaption", "caption"
 	}
-	err := b.call(ctx, method, params{"chat_id": chat, "message_id": json.Number(id), field: text, "reply_markup": keyboard(btn)}, nil)
+	p := params{"chat_id": chat, "message_id": json.Number(id), field: text, "reply_markup": keyboard(btn)}
+	if !voice {
+		p["link_preview_options"] = params{"is_disabled": true}
+	}
+	err := b.call(ctx, method, p, nil)
 	if err != nil && strings.Contains(err.Error(), "message is not modified") {
 		return nil
 	}

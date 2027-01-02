@@ -206,16 +206,17 @@ def test_messages_in_telegram():
     def press(message, what):
         do(callback_query={"id": "1", "from": anna, "data": what, "message": {"message_id": message, "chat": chat}})
 
-    def voices():
+    def chats():
         with urllib.request.urlopen(url + "/chats", timeout=5) as r:
-            return [m for m in json.load(r) if m["voice"]]
+            return json.load(r)
+
+    def voices():
+        return [m for m in chats() if m["voice"]]
 
     def shown(message):
         return next(m for m in voices() if m["id"] == message)
 
-    def leave():
-        """A message, as the page and the chat have it."""
-        old = {m["id"] for m in voices()}
+    def call():
         c = ua.call("voicemail")
         assert c.invite() == 200
         time.sleep(1)
@@ -224,6 +225,11 @@ def test_messages_in_telegram():
         c.rtp.tone = 600
         time.sleep(2)
         c.hangup()
+
+    def leave():
+        """A message, as the page and the chat have it."""
+        old = {m["id"] for m in voices()}
+        call()
         new = wait_for(lambda: [m for m in voices() if m["id"] not in old], timeout=15)
         assert new, status()
         return status()["Messages"][0], new[0]
@@ -261,6 +267,18 @@ def test_messages_in_telegram():
         m, there = leave()
         assert get(f"/api/message/delete?node=speedport&mailbox=main&id={m['id']}", method="POST")[0] == 200
         assert wait_for(lambda: shown(there["id"])["deleted"], timeout=10)
+
+        # only a notice: nothing of the caller gets there
+        assert not bot()[1]["notice"]
+        assert bot("/notice", {"notice": True})[1]["notice"]
+        old = {m["id"] for m in chats()}
+        call()
+        new = wait_for(lambda: [m for m in chats() if m["id"] not in old], timeout=15)
+        assert len(new) == 1 and not new[0]["voice"], new
+        assert new[0]["text"].startswith("New message\n") and new[0]["text"].endswith("https://pbx.example.org/#messages"), new
+        assert "tester" not in new[0]["text"]
+        press(new[0]["id"], "delete")
+        assert wait_for(lambda: not status()["Messages"], timeout=10)
         assert bot("/off", {})[1]["chats"] == []
         assert wait_for(lambda: not status()["Chats"]["telegram"]["on"], timeout=10)
     finally:

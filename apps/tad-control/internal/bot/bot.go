@@ -48,6 +48,7 @@ type Source struct {
 	Caller    func(voicemail.Message) string // who left it, in words
 	Mailboxes func() []string
 	Health    func() Health
+	Page      string // its address, or ""
 }
 
 // Summary is the bot at one messaging service.
@@ -76,6 +77,7 @@ type news struct {
 	Messages  []message `json:"messages"` // null: not said
 	Mailboxes []string  `json:"mailboxes"`
 	Health    Health    `json:"health"`
+	Page      string    `json:"page,omitempty"`
 }
 
 type answer struct {
@@ -155,7 +157,7 @@ func (c *Client) note(err error) {
 }
 
 func (c *Client) pass(ctx context.Context) error {
-	n := news{Mailboxes: c.src.Mailboxes(), Health: c.src.Health()}
+	n := news{Mailboxes: c.src.Mailboxes(), Health: c.src.Health(), Page: c.src.Page}
 	if c.want {
 		// what is not in the list is deleted in the chats, so it has to be whole
 		if err := c.src.Messages.Check(); err != nil {

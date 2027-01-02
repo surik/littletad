@@ -137,7 +137,8 @@ upload a file.
 - **Messages by mail**, with the recording: "Mail settings…" under
   Messages on the page. Gmail, GMX and iCloud need only your login there.
 - **Messages in Telegram**, as voice messages: "Telegram…" under Messages. You make a bot
-  of your own at @BotFather and enter its token; no port has to be open
+  of your own at @BotFather and enter its token; no port has to be open. Or only as a notice,
+  without number and recording
   ([how it works](deploy/all-in-one/README.md#telegram)).
 - **Conference rooms**: "New room…" under Rooms gives a room a name and a PIN;
   one number does for all of them, if its scenario has a "Conference room" step.

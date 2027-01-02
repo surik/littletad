@@ -19,6 +19,8 @@
 //	POST /settings/telegram/code/off
 //	POST /settings/telegram/chat        {"id", "mailboxes"}; null: all
 //	POST /settings/telegram/chat/remove {"id"}
+//	POST /settings/telegram/notice      {"notice"}: true: chats are only told that
+//	                                    there is a message
 //	POST /settings/telegram/test
 //	POST /settings/telegram/off         the token and the chats are deleted
 //
@@ -176,6 +178,7 @@ func (b *bots) settings(w http.ResponseWriter, r *http.Request) {
 		Zone      string   `json:"zone"`
 		ID        string   `json:"id"`
 		Mailboxes []string `json:"mailboxes"`
+		Notice    *bool    `json:"notice"`
 	}
 	if !read(w, r, &in) {
 		return
@@ -192,6 +195,12 @@ func (b *bots) settings(w http.ResponseWriter, r *http.Request) {
 		err = s.SetMailboxes(in.ID, in.Mailboxes)
 	case "chat/remove":
 		err = s.RemoveChat(r.Context(), in.ID)
+	case "notice":
+		if in.Notice == nil {
+			http.Error(w, "notice: true or false", http.StatusBadRequest)
+			return
+		}
+		err = s.SetNotice(*in.Notice)
 	case "test":
 		err = s.Test(r.Context())
 	case "off":

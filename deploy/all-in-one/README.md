@@ -399,6 +399,10 @@ everybody could hear and delete the messages. With several mailboxes you choose 
 chat gets; with all of them chosen, it also gets those you add later. `/messages` lists
 what is new, `/status` says whether the nodes and accounts are well.
 
+- "Only a notice" under "What a chat gets" keeps the callers out of Telegram: the chat is told
+  that there is a message, when, how long and in which mailbox, with the buttons and, if it is known
+  (`WEB_DOMAIN` or `PAGE_URL`), a link to the page. Neither number nor recording leaves
+  LittleTAD. It is for all chats of the bot, and for messages from then on.
 - The bot asks Telegram for news itself: no port has to be open, and no domain is
   needed. Use its token nowhere else, a bot can have only one program.
 - Messages from before a chat was added are not sent. What cannot be sent is tried again
@@ -409,8 +413,8 @@ what is new, `/status` says whether the nodes and accounts are well.
 - A message deleted here, by you or after `MESSAGES_DAYS`, is deleted in the chat,
   too. Telegram allows that for 48 hours; an older one stays there, and says that it is
   deleted here. Delete it in the chat yourself.
-- Voices and numbers of your callers go through Telegram's servers, and chats with bots
-  are not end-to-end encrypted.
+- Voices and numbers of your callers go through Telegram's servers, unless you choose the notice,
+  and chats with bots are not end-to-end encrypted.
 - "Turn off" deletes the token and the chats here. The token is in the volume `bot`,
   readable for the bot only, and never shown. If somebody else has seen it, `/revoke` at
   @BotFather gives you a new one.

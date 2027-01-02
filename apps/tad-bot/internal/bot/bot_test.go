@@ -293,6 +293,93 @@ func TestMailboxes(t *testing.T) {
 	}
 }
 
+func TestNotice(t *testing.T) {
+	s, f, path := setup(t)
+	if s.View().Notice {
+		t.Fatal("not the default")
+	}
+	addChat(t, s, f, "1", "Anna")
+	a, b := msg("a", false), msg("b", false)
+	b.At++
+	news := func(heard bool) News {
+		a.Heard = heard
+		return News{Messages: []Message{a, b}, Mailboxes: []string{"main"}, Page: "https://pbx.example.org/"}
+	}
+	if w := s.Sync(news(false)); len(w.Audio) != 1 {
+		t.Fatalf("%+v", w)
+	}
+	n := f.n
+	if err := s.SetNotice(true); err != nil || !s.View().Notice {
+		t.Fatal(err)
+	}
+	s.Deliver(t.Context(), a.Ref, []byte("ogg")) // it was on its way
+	if w := s.Sync(news(false)); len(w.Audio) != 0 {
+		t.Fatalf("%+v", w)
+	}
+	id, second := fmt.Sprint(n+1), fmt.Sprint(n+2)
+	eventually(t, "no notices", func() bool { return f.shown(second) != "" })
+	if got := f.shown(id); !strings.HasPrefix(got, "New message\n") || !strings.HasSuffix(got, " · 0:23\nhttps://pbx.example.org/#messages [✓ Heard] [Delete]") {
+		t.Fatalf("%q", got)
+	}
+	f.event(Event{Chat: "1", Text: "/messages"})
+	if !strings.Contains(f.last(), "2 new:") {
+		t.Error(f.last())
+	}
+	s.Sync(news(true))
+	eventually(t, "not heard", func() bool { return strings.HasSuffix(f.shown(id), "✓ heard [Delete]") })
+	s.Sync(news(true))
+	time.Sleep(50 * time.Millisecond)
+	f.mu.Lock()
+	all := fmt.Sprint(f.msgs, f.said)
+	sent := len(f.msgs)
+	f.mu.Unlock()
+	if sent != 2 || strings.Contains(all, "23125014") || strings.Contains(all, "ogg") {
+		t.Fatal(all)
+	}
+
+	// it stays so with a new token, and after a restart
+	if err := s.Connect(t.Context(), "other", ""); err != nil || !s.View().Notice {
+		t.Fatal(err)
+	}
+	s.Close()
+	s = Open("Test", path, "", func(string) (Messenger, error) { return f, nil })
+	defer s.Close()
+	if !s.View().Notice {
+		t.Fatal("forgotten")
+	}
+
+	// and back: the next one comes with its recording
+	if err := s.SetNotice(false); err != nil {
+		t.Fatal(err)
+	}
+	c := msg("c", false)
+	if w := s.Sync(News{Messages: []Message{a, b, c}}); len(w.Audio) != 1 || w.Audio[0] != c.Ref {
+		t.Fatalf("%+v", w)
+	}
+}
+
+func TestNoticeFails(t *testing.T) {
+	s, f, _ := setup(t)
+	addChat(t, s, f, "1", "Anna")
+	s.SetNotice(true)
+	f.set(errors.New("no route"))
+	news := News{Messages: []Message{msg("a", false)}}
+	s.Sync(news)
+	eventually(t, "no problem", func() bool { return s.Summary().Problem == "Test cannot be reached" })
+	f.set(nil)
+	n := f.n
+	s.Sync(news)
+	time.Sleep(50 * time.Millisecond)
+	if f.n != n {
+		t.Fatal("does not wait")
+	}
+	s.mu.Lock()
+	s.down.next = time.Now()
+	s.mu.Unlock()
+	s.Sync(news)
+	eventually(t, "not sent", func() bool { return s.Summary().Problem == "" && f.shown(fmt.Sprint(n+1)) != "" })
+}
+
 func TestFailures(t *testing.T) {
 	s, f, _ := setup(t)
 	addChat(t, s, f, "1", "Anna")

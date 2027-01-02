@@ -59,6 +59,7 @@ type News struct {
 	Messages  []Message `json:"messages"` // null: not said
 	Mailboxes []string  `json:"mailboxes"`
 	Health    Health    `json:"health"`
+	Page      string    `json:"page"` // its address, if it is known
 }
 
 // Wishes is the answer. Heard and Delete are repeated until the messages say
@@ -96,11 +97,14 @@ type sent struct {
 
 // state is what is kept in a file, with the token: for its owner only.
 type state struct {
-	Token string           `json:"token"`
-	Me    Me               `json:"me"`
-	Zone  string           `json:"zone"`
-	Chats []Chat           `json:"chats"`
-	Sent  map[string]*sent `json:"sent"` // by chat and message
+	Token string `json:"token"`
+	Me    Me     `json:"me"`
+	Zone  string `json:"zone"`
+	Chats []Chat `json:"chats"`
+	// Notice: chats are only told that there is a message. Who called, and the
+	// recording, never go to the service.
+	Notice bool             `json:"notice,omitempty"`
+	Sent   map[string]*sent `json:"sent"` // by chat and message
 	// done in a chat, and not yet by the control plane
 	Heard  map[string]Ref `json:"heard"`
 	Delete map[string]Ref `json:"delete"`
@@ -351,7 +355,7 @@ func (s *Service) Sync(n News) Wishes {
 				continue
 			}
 			waiting = true
-			if w.Audio == nil && !s.down.waits() && !s.tries[sentKey(c.ID, m.Ref)].waits() {
+			if !s.st.Notice && w.Audio == nil && !s.down.waits() && !s.tries[sentKey(c.ID, m.Ref)].waits() {
 				w.Audio = []Ref{m.Ref} // one at a time, the oldest first
 			}
 		}
@@ -374,7 +378,29 @@ func (s *Service) toSend(m Message, c Chat) bool {
 
 // Deliver sends a recording to everybody who waits for it. An empty one could
 // not be read: then they are told of the message.
-func (s *Service) Deliver(ctx context.Context, r Ref, ogg []byte) {
+func (s *Service) Deliver(ctx context.Context, r Ref, ogg []byte) { s.deliver(ctx, r, ogg, false) }
+
+// notices tells the chats of messages, if that is all they get.
+func (s *Service) notices(ctx context.Context) {
+	s.mu.Lock()
+	var todo []Ref
+	if s.st.Notice && !s.down.waits() && s.list != nil {
+		for _, m := range s.news.Messages {
+			if slices.ContainsFunc(s.st.Chats, func(c Chat) bool { return s.toSend(m, c) && !s.tries[sentKey(c.ID, m.Ref)].waits() }) {
+				todo = append(todo, m.Ref)
+			}
+		}
+	}
+	s.mu.Unlock()
+	for _, r := range todo {
+		if ctx.Err() != nil || !s.deliver(ctx, r, nil, true) {
+			return
+		}
+	}
+}
+
+// deliver says whether to go on with the next message.
+func (s *Service) deliver(ctx context.Context, r Ref, ogg []byte, notice bool) bool {
 	s.sending.Lock()
 	defer s.sending.Unlock()
 	s.mu.Lock()
@@ -383,16 +409,16 @@ func (s *Service) Deliver(ctx context.Context, r Ref, ogg []byte) {
 	chats := slices.Clone(s.st.Chats)
 	s.mu.Unlock()
 	if !there || msgr == nil {
-		return
+		return true
 	}
 	for _, c := range chats {
 		s.mu.Lock()
-		if s.m != msgr { // turned off, or another bot
+		if s.m != msgr || s.st.Notice != notice { // turned off, another bot, or the other way of telling
 			s.mu.Unlock()
-			return
+			return false
 		}
 		now := s.st.chat(c.ID)
-		ok := now != nil && s.toSend(m, *now)
+		ok := now != nil && s.toSend(m, *now) && !(notice && s.tries[sentKey(c.ID, r)].waits())
 		text := s.describe(m)
 		s.mu.Unlock()
 		if !ok {
@@ -408,14 +434,25 @@ func (s *Service) Deliver(ctx context.Context, r Ref, ogg []byte) {
 			if err != nil {
 				slog.Warn("the recording is refused, sending only who called", "service", s.title, "message", r.ID, "err", err)
 			}
-			e.Voice, e.Text = false, text+"\nThe recording is only on the page."
+			if e.Voice = false; !notice {
+				e.Text += "\nThe recording is only on the page."
+			} else if page := strings.TrimRight(s.page(), "/"); page != "" {
+				e.Text += "\n" + page + "/#messages"
+			}
 			e.As, err = msgr.Text(to, c.ID, e.Text, buttons(false))
 		}
 		cancel()
 		if !s.delivered(e, err) {
-			return
+			return false
 		}
 	}
+	return true
+}
+
+func (s *Service) page() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.news.Page
 }
 
 // delivered notes the outcome, and says whether to go on with the next chat.
@@ -458,6 +495,7 @@ func (s *Service) work(ctx context.Context, m Messenger) {
 			return
 		case <-s.wake:
 		}
+		s.notices(ctx)
 		if wait.waits() {
 			continue
 		}
@@ -639,8 +677,11 @@ func (s *Service) press(ctx context.Context, m Messenger, p Event) {
 	}
 }
 
-// describe is the text below a voice message; s.mu is held.
+// describe is the text below a voice message, or the notice; s.mu is held.
 func (s *Service) describe(m Message) string {
+	if s.st.Notice {
+		return "New message\n" + s.line(m)
+	}
 	from := clean(m.From)
 	if from == "" {
 		from = "unknown caller"
@@ -686,7 +727,11 @@ func (s *Service) newMessages(c Chat) string {
 		_, heard := s.st.Heard[m.key()]
 		_, del := s.st.Delete[m.key()]
 		if c.wants(m.Mailbox) && !m.Heard && !heard && !del {
-			lines = append(lines, strings.ReplaceAll(s.describe(m), "\n", ", "))
+			if s.st.Notice {
+				lines = append(lines, s.line(m))
+			} else {
+				lines = append(lines, strings.ReplaceAll(s.describe(m), "\n", ", "))
+			}
 		}
 	}
 	n := len(lines)
@@ -755,6 +800,7 @@ func (s *Service) summary() Summary {
 type View struct {
 	Summary
 	Bot       string   `json:"bot,omitempty"`
+	Notice    bool     `json:"notice"`
 	Chats     []Chat   `json:"chats"`
 	Mailboxes []string `json:"mailboxes"`
 	Code      string   `json:"code,omitempty"`
@@ -764,7 +810,7 @@ type View struct {
 func (s *Service) View() View {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	v := View{Summary: s.summary(), Bot: s.st.Me.Name, Chats: append([]Chat{}, s.st.Chats...), Mailboxes: append([]string{}, s.news.Mailboxes...)}
+	v := View{Summary: s.summary(), Bot: s.st.Me.Name, Notice: s.st.Notice, Chats: append([]Chat{}, s.st.Chats...), Mailboxes: append([]string{}, s.news.Mailboxes...)}
 	if s.m != nil && s.code != "" && time.Now().Before(s.codeUntil) {
 		v.Code, v.Link = s.code, s.m.Link(s.st.Me.Name, s.code)
 	}
@@ -793,7 +839,7 @@ func (s *Service) Connect(ctx context.Context, token, zone string) error {
 	s.mu.Lock()
 	was := s.st
 	if was.Me.ID != me.ID {
-		s.st = state{}
+		s.st = state{Notice: was.Notice}
 		s.st.fill()
 	}
 	s.st.Token, s.st.Me, s.st.Zone = strings.TrimSpace(token), me, zone
@@ -867,6 +913,23 @@ func (s *Service) SetMailboxes(chat string, boxes []string) error {
 	}
 	c.Mailboxes = boxes
 	return s.save()
+}
+
+// SetNotice says whether chats are only told that there is a message. What was
+// sent before stays as it is.
+func (s *Service) SetNotice(on bool) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.m == nil {
+		return invalid("the bot is not connected")
+	}
+	was := s.st.Notice
+	s.st.Notice = on
+	err := s.save()
+	if err != nil {
+		s.st.Notice = was
+	}
+	return err
 }
 
 // RemoveChat: nothing more goes there. What was sent stays.

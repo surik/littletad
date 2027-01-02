@@ -624,7 +624,7 @@
       </ol>
       <label>Token of your bot
         <input id="bo-token" type="password" required autocomplete="new-password" placeholder="123456789:AA…"></label>
-      <p class="muted">The voices and numbers of your callers then go through Telegram’s servers. Chats with bots are not end-to-end encrypted.</p>
+      <p class="muted">The voices and numbers of your callers then go through Telegram’s servers. Chats with bots are not end-to-end encrypted. Once connected, you can choose to get only a notice, without number and recording.</p>
       <div class="btns">
         <button type="button" data-bo="close">Close</button>
         <button type="submit" id="bo-connect" class="primary">Connect</button>
@@ -632,6 +632,11 @@
     </form>
     <div id="bo-on" hidden>
       <p class="muted">Your bot is <a id="bo-name" class="mono" target="_blank" rel="noreferrer"></a>. It sends new messages to these chats, and answers nobody else.</p>
+      <label>What a chat gets
+        <select id="bo-notice">
+          <option value="">The recording, and who called</option>
+          <option value="1">Only a notice, without number and recording</option>
+        </select></label>
       <div id="bo-chats"></div>
       <div id="bo-code" hidden>
         <p class="muted">Whoever is to get the messages opens this link in Telegram and presses Start, or sends the bot this code. It works once, for ten minutes.</p>
@@ -1855,6 +1860,7 @@
       if (!v.on) { if (v.problem) boSay(v.problem); return; }
       bo$('name').textContent = '@' + v.bot;
       bo$('name').href = 'https://t.me/' + encodeURIComponent(v.bot);
+      bo$('notice').value = v.notice ? '1' : '';
       var boxes = v.mailboxes.slice();
       v.chats.forEach(function (c) {
         (c.mailboxes || []).forEach(function (b) { if (boxes.indexOf(b) < 0) boxes.push(b); });
@@ -1964,6 +1970,11 @@
       if (what === 'close') { bo.close(); return; }
       if (what === 'off' && !confirm('Turn the bot off? Its token and the chats are deleted here. What is in the chats stays there.')) return;
       boPost(what, null, function () { if (what === 'test') boSay('sent: look into the chat', true); });
+    });
+    bo$('notice').addEventListener('change', function () {
+      var notice = !!this.value;
+      this.value = notice ? '' : '1';   // until it is saved
+      boPost('notice', {notice: notice}, function () { boSay('saved, for messages from now on', true); });
     });
     bo$('copy').addEventListener('click', function () {
       var b = bo$('copy');

@@ -15,6 +15,9 @@ never the other way round:
 - `/settings/telegram` is for the dialog on the page; the list is at the top of
   [main.go](main.go).
 
+Chats can get only a notice instead (`/settings/telegram/notice`): then no recording is wanted, and
+neither it nor the caller's number goes to the service.
+
 So a chat is made to look like the list, whenever the list comes: a message that
 was left, heard or deleted while one of the two was away is caught up on.
 

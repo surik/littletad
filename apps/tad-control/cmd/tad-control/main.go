@@ -295,7 +295,8 @@ func main() {
 	})
 
 	chats, err := bot.New(*botURL, bot.Source{Messages: messages, Caller: callerName,
-		Mailboxes: func() []string { return store.File().Mailboxes() }, Health: func() bot.Health { return health(reg.Snapshot()) }})
+		Mailboxes: func() []string { return store.File().Mailboxes() }, Health: func() bot.Health { return health(reg.Snapshot()) },
+		Page: os.Getenv("TAD_PAGE_URL")})
 	if err != nil {
 		fatal("bot", err)
 	}
