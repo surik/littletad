@@ -143,6 +143,12 @@ func (s *Store) List() []Message {
 	return out
 }
 
+// Check says whether the directory can be read: List leaves out what cannot.
+func (s *Store) Check() error {
+	_, err := fs.ReadDir(s.root.FS(), ".")
+	return err
+}
+
 // find is the path of an existing message, without its extension.
 func (s *Store) find(node, mailbox, id string) (string, error) {
 	if s == nil {

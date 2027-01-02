@@ -68,6 +68,7 @@ server of theirs.
 |---|---|---|
 | `control` | `tad-control:demo` | the control plane, listening on 8080 inside the stack only; reads `/etc/littletad/accounts.json` ([accounts.json](accounts.json): the demo numbers) |
 | `caddy` | `caddy:2` | the web server in front of the control plane's page ([caddy.sh](caddy.sh)); the only service that publishes the page (8080) |
+| `bot` | `tad-bot:demo` | brings the messages to [Telegram](#telegram); does nothing until it has a token |
 | `speech` | `tad-speech:demo` | only with [compose.speech.yaml](compose.speech.yaml): [speech from text](#speech-from-text) |
 | `speedport` | `tad-node:demo` | the media node, its id is the service name: SIP 5060, RTP 4000–4049 (25 calls: a call takes two ports); published on the host under the same numbers |
 
@@ -127,6 +128,7 @@ Every push to `main` that passes the tests, and every version tag, puts the
 images of the stack into the GitHub container registry, for amd64 and
 arm64 (a Raspberry Pi 4 or 5 with a 64-bit system):
 `ghcr.io/OWNER/tad-node`, `ghcr.io/OWNER/tad-control`,
+`ghcr.io/OWNER/tad-bot` (messages in Telegram),
 `ghcr.io/OWNER/tad-speech` (speech from text, without its voices) and
 `ghcr.io/OWNER/tad-prompts` (the voice prompts in three languages, for the
 one-file installation; Piper speaks them when the image is built
@@ -376,6 +378,42 @@ after a minute, then less and less often, at least every hour. A recording
 over 7 MB (some seven minutes) stays on the page only. Mail puts voices and
 numbers of callers into your mailbox and your provider's hands: delete them
 there too.
+
+### Telegram
+
+The messages can come into a Telegram chat as voice messages, each with who called,
+when, and two buttons: "✓ Heard" and "Delete". What you press there counts on
+the page, and the other way round.
+
+"Telegram…" under Messages on the page sets it up; the page needs a password for
+that:
+
+1. In Telegram write `/newbot` to [@BotFather](https://t.me/BotFather) and choose a
+   name. This bot is yours alone.
+2. Put the token it answers with into the dialog.
+3. Open the link the dialog shows, and press Start. The code in it adds one chat, once,
+   within ten minutes. "Add a chat…" makes another one, for somebody else.
+
+The bot answers only these chats, and only chats with one person: in a group
+everybody could hear and delete the messages. With several mailboxes you choose which ones a
+chat gets; with all of them chosen, it also gets those you add later. `/messages` lists
+what is new, `/status` says whether the nodes and accounts are well.
+
+- The bot asks Telegram for news itself: no port has to be open, and no domain is
+  needed. Use its token nowhere else, a bot can have only one program.
+- Messages from before a chat was added are not sent. What cannot be sent is tried again
+  after ten seconds, then less and less often, at least every ten minutes, and the page
+  says why.
+- Telegram does not tell the bot that you have listened to a voice message, hence the
+  button.
+- A message deleted here, by you or after `MESSAGES_DAYS`, is deleted in the chat,
+  too. Telegram allows that for 48 hours; an older one stays there, and says that it is
+  deleted here. Delete it in the chat yourself.
+- Voices and numbers of your callers go through Telegram's servers, and chats with bots
+  are not end-to-end encrypted.
+- "Turn off" deletes the token and the chats here. The token is in the volume `bot`,
+  readable for the bot only, and never shown. If somebody else has seen it, `/revoke` at
+  @BotFather gives you a new one.
 
 Caddy keeps its certificates in the volume `caddy-data`. Set `WEB_PASSWORD`
 or `WEB_PASSWORD_HASH` whenever the page is reachable from outside; the page

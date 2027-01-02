@@ -174,6 +174,12 @@ curl -X POST 'localhost:8080/api/mail/off'                      # deletes the se
 
 `mail.json` has `server`, `user`, `password`, `from`, `to`, `page` and `zone`.
 
+With `-bot URL` (or `TAD_BOT_URL`), the address of the bot
+([tad-bot](../tad-bot/README.md)), the messages come into chats, too. The bot has its
+settings itself; `/api/bot/telegram` and what is below it hand the page's requests on
+to it, with `-page-password` only. What is pressed in a chat is done here: a message
+is marked as heard, or deleted.
+
 Messages stay until they are deleted. With `-messages-days N` (or
 `TAD_MESSAGES_DAYS`) those older than N days are deleted for good, heard or
 not, at the start and then every hour; the same goes for recordings of rooms.

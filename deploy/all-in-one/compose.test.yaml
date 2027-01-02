@@ -29,6 +29,17 @@ services:
       TAD_PAGE_URL: https://pbx.example.org
       TZ: Europe/Berlin
       TAD_MESSAGES_DAYS: "30"
+  bot:
+    environment:
+      TAD_TELEGRAM_API: http://telegram:8081
+      TZ: Europe/Berlin
+  telegram:
+    image: tad-tests
+    command: ["python", "/telegramserver.py"]
+    init: true
+    volumes:
+      - ../../tests/all-in-one/telegramserver.py:/telegramserver.py:ro
+    networks: [default, bot]
   mail:
     image: tad-tests
     command: ["python", "/mailserver.py"]

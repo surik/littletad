@@ -19,7 +19,7 @@ over public networks without traditional telephone infrastructure.
 > ([docs/protocol.md](docs/protocol.md)), sends them their SIP accounts with
 > their scenarios, follows the calls, and can drive calls step by step.
 > Messages callers leave are played, downloaded and deleted on the status page,
-> and can be mailed.
+> and can be mailed, or sent to Telegram (`tad-bot`, [apps/tad-bot](apps/tad-bot/README.md)).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/status-dark.webp">
@@ -33,6 +33,7 @@ over public networks without traditional telephone infrastructure.
 ```
 apps/tad-node/     media node (C): SIP, RTP, scenarios, rooms; its README has build, run, configuration
 apps/tad-control/  control plane prototype (Go): accounts with scenarios to nodes, status page
+apps/tad-bot/      messages in Telegram (Go)
 apps/tad-speech/   optional (Go, with Piper): sounds from text for the page
 docs/              protocol, scenario format, specification, mockups, brand (docs/brand)
 deploy/            how it is run: one file to install it, and a compose stack to develop it
@@ -42,7 +43,7 @@ demo/              answering machine, IVR menu and PIN conferences to try by han
 ```
 
 Every service is called `tad-<name>` and lives under `apps/`; a new service
-follows the same rule. Each app builds on its own (`apps/tad-node`: CMake, `apps/tad-control` and `apps/tad-speech`: Go) and
+follows the same rule. Each app builds on its own (`apps/tad-node`: CMake, `apps/tad-control`, `apps/tad-bot` and `apps/tad-speech`: Go) and
 keeps its unit tests next to its code. Documentation shared by the apps is
 in `docs/`; an app's README covers only building and running it.
 
@@ -135,6 +136,9 @@ upload a file.
   changes its steps. Then choose it in an account.
 - **Messages by mail**, with the recording: "Mail settings…" under
   Messages on the page. Gmail, GMX and iCloud need only your login there.
+- **Messages in Telegram**, as voice messages: "Telegram…" under Messages. You make a bot
+  of your own at @BotFather and enter its token; no port has to be open
+  ([how it works](deploy/all-in-one/README.md#telegram)).
 - **Conference rooms**: "New room…" under Rooms gives a room a name and a PIN;
   one number does for all of them, if its scenario has a "Conference room" step.
   "Copy invitation…" has what the others need. With a PIN of the host, the

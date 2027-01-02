@@ -188,6 +188,85 @@ def test_answering_machine(node):
         ua.close()
 
 
+def test_messages_in_telegram():
+    """A bot is connected on the page and somebody joins with the code: a
+    message is a voice message there. What they press counts on the page, and
+    what is deleted on the page is gone there."""
+    url, chat = "http://telegram:8081", {"id": 42, "type": "private"}
+    anna = {"first_name": "Anna", "username": "anna_example"}
+
+    def bot(path="", body=None):
+        code, out = get("/api/bot/telegram" + path, method="GET" if body is None else "POST",
+                        data=None if body is None else json.dumps(body).encode(), timeout=10)
+        return code, json.loads(out) if code == 200 else out.decode()
+
+    def do(**update):
+        urllib.request.urlopen(urllib.request.Request(url + "/do", json.dumps(update).encode()), timeout=5).close()
+
+    def press(message, what):
+        do(callback_query={"id": "1", "from": anna, "data": what, "message": {"message_id": message, "chat": chat}})
+
+    def voices():
+        with urllib.request.urlopen(url + "/chats", timeout=5) as r:
+            return [m for m in json.load(r) if m["voice"]]
+
+    def shown(message):
+        return next(m for m in voices() if m["id"] == message)
+
+    def leave():
+        """A message, as the page and the chat have it."""
+        old = {m["id"] for m in voices()}
+        c = ua.call("voicemail")
+        assert c.invite() == 200
+        time.sleep(1)
+        c.rtp.send_rfc4733("1")
+        time.sleep(1)
+        c.rtp.tone = 600
+        time.sleep(2)
+        c.hangup()
+        new = wait_for(lambda: [m for m in voices() if m["id"] not in old], timeout=15)
+        assert new, status()
+        return status()["Messages"][0], new[0]
+
+    assert get("/api/bot/telegram", auth=None)[0] == 401
+    assert get("/api/bot/sync", method="POST")[0] == 404
+    code, v = bot()
+    assert code == 200 and not v["on"] and not v.get("problem"), v
+    code, v = bot("", {"token": "123456789:AAwrongwrongwrongwrongwrongwrongwrong"})
+    assert code == 400 and "does not know this token" in v, v
+    code, v = bot("", {"token": "123456789:AAtesttesttesttesttesttesttesttest"})
+    assert code == 200 and v["on"] and v["bot"] == "my_tad_bot" and "AAtest" not in json.dumps(v), v
+    v = bot("/code", {})[1]
+    assert v["link"] == "https://t.me/my_tad_bot?start=" + v["code"], v
+    do(message={"message_id": 1, "chat": chat, "from": anna, "text": "/start " + v["code"]})
+    v = wait_for(lambda: [x for x in [bot()[1]] if x["chats"]], timeout=10)[0]
+    assert v["chats"][0]["name"] == "Anna" and "code" not in v and "main" in v["mailboxes"], v
+    assert wait_for(lambda: status()["Chats"]["telegram"]["to"] == ["Anna"], timeout=10)
+    time.sleep(3)           # until the control plane knows that somebody wants them
+
+    ua = UA("speedport", 5060)
+    try:
+        m, there = leave()
+        assert there["chat"] == "42" and bytes.fromhex(there["voice"])[:4] == b"OggS", there
+        assert b"OpusHead" in bytes.fromhex(there["voice"]) and int(there["length"]) in (2, 3, 4), there
+        assert [b["callback_data"] for b in there["buttons"]["inline_keyboard"][0]] == ["heard", "ask"]
+        assert not m["heard"]
+        press(there["id"], "heard")
+        assert wait_for(lambda: status()["Messages"][0]["heard"], timeout=10)
+        assert "heard" in shown(there["id"])["text"]
+        press(there["id"], "delete")
+        assert wait_for(lambda: not status()["Messages"], timeout=10)
+        assert shown(there["id"])["deleted"]
+
+        m, there = leave()
+        assert get(f"/api/message/delete?node=speedport&mailbox=main&id={m['id']}", method="POST")[0] == 200
+        assert wait_for(lambda: shown(there["id"])["deleted"], timeout=10)
+        assert bot("/off", {})[1]["chats"] == []
+        assert wait_for(lambda: not status()["Chats"]["telegram"]["on"], timeout=10)
+    finally:
+        ua.close()
+
+
 def test_mail_set_by_the_deployment():
     """The page shows it, sends a test mail with it, and does not change it."""
     assert get("/api/mail", auth=None)[0] == 401

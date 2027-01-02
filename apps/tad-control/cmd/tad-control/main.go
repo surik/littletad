@@ -98,6 +98,12 @@
 //	POST /api/mail/test    a test mail with those in the body
 //	POST /api/mail/off     no more mail; the settings are deleted
 //
+// With -bot URL (or TAD_BOT_URL), the bot (apps/tad-bot), the messages also come
+// into chats (README.md, "Telegram"). Its settings are with the bot; with
+// -page-password the page has them, and hands on what is asked below
+//
+//	/api/bot/telegram      as /settings/telegram of apps/tad-bot
+//
 // With -messages-days N (or TAD_MESSAGES_DAYS) messages older than N days are
 // deleted, heard or not.
 //
@@ -134,6 +140,7 @@ import (
 	"time"
 	_ "time/tzdata" // the image has none; TZ is for the times in mails
 
+	"littletad/tad-control/internal/bot"
 	"littletad/tad-control/internal/config"
 	"littletad/tad-control/internal/mail"
 	"littletad/tad-control/internal/node"
@@ -155,6 +162,7 @@ func main() {
 	recordings := flag.String("recordings", "", "directory the nodes record into, each in a directory named by its id (voicemail)")
 	soundsDir := flag.String("sounds", "", "directory of your own sound files, the nodes' sounds directory; the page changes them if it can be written")
 	speechURL := flag.String("speech", envOr("TAD_SPEECH_URL", ""), "address of the speech server, for sounds from text on the page (default from TAD_SPEECH_URL; none: no such thing)")
+	botURL := flag.String("bot", envOr("TAD_BOT_URL", ""), "address of the bot that brings messages into chats (default from TAD_BOT_URL; none: no such thing)")
 	callsFile := flag.String("calls", "", "file to keep the ended calls in (default: none, they are gone after a restart)")
 	callsDays := flag.Int("calls-days", 90, "days a call stays in the -calls file; 0: for ever")
 	messagesDays := flag.String("messages-days", envOr("TAD_MESSAGES_DAYS", "0"), "days a message is kept, heard or not; 0: until it is deleted by hand (default from TAD_MESSAGES_DAYS)")
@@ -286,6 +294,15 @@ func main() {
 		},
 	})
 
+	chats, err := bot.New(*botURL, bot.Source{Messages: messages, Caller: callerName,
+		Mailboxes: func() []string { return store.File().Mailboxes() }, Health: func() bot.Health { return health(reg.Snapshot()) }})
+	if err != nil {
+		fatal("bot", err)
+	}
+	working, stopWorking := context.WithCancel(context.Background())
+	defer stopWorking()
+	go chats.Run(working)
+
 	// why SIP accounts cannot be changed on the page
 	mayEdit := func() error {
 		if !*pagePassword {
@@ -302,6 +319,7 @@ func main() {
 	current := func() status {
 		s := newStatus(reg, messages)
 		s.MailProblem, s.MailTo = mailing.Problem(), mailing.To()
+		s.Bot, s.Chats, s.BotProblem = chats != nil, chats.Services(), chats.Problem()
 		s.MessagesDays = keepDays
 		files := store.ScenarioFiles()
 		s.addSounds(ownSounds, store.File().Sounds(files))
@@ -468,6 +486,7 @@ func main() {
 		func(r *http.Request, c mail.Config) error { return mailing.Test(r.Context(), c) }))
 	mux.HandleFunc("/api/mail/off", mailAction(mailing, mayMail, "mail is off, and its settings are deleted",
 		func(*http.Request, mail.Config) error { return mailing.Off() }))
+	mux.HandleFunc("/api/bot/{path...}", botSettings(chats, *pagePassword))
 	mux.HandleFunc("/api/sound", sound(ownSounds))
 	mux.HandleFunc("/api/sound/delete", deleteSound(ownSounds))
 	mux.HandleFunc("/api/speech", speak(speaker))
@@ -590,6 +609,10 @@ type status struct {
 	MessagesDays int
 	MailTo       string `json:",omitempty"` // who gets them by mail; "": nobody
 	MailProblem  string `json:",omitempty"` // why messages are not mailed
+	// the bot, by messaging service: who gets the messages there
+	Bot        bool
+	Chats      map[string]bot.Summary `json:",omitempty"`
+	BotProblem string                 `json:",omitempty"` // there is one, and it is not there
 	// the owner's sound files and those the scenarios play
 	SoundFiles     bool // the control plane has the nodes' sounds directory
 	Sounds         []sounds.Sound

@@ -54,6 +54,38 @@ func (f *File) Sounds(more []ScenarioFile) map[string][]string {
 	return out
 }
 
+// Mailboxes are those the accounts' scenarios put messages into.
+func (f *File) Mailboxes() []string {
+	out := []string{}
+	add := func(raw json.RawMessage) {
+		var sc struct {
+			Blocks map[string]struct {
+				Type    string `json:"type"`
+				Mailbox string `json:"mailbox"`
+			} `json:"blocks"`
+		}
+		json.Unmarshal(raw, &sc)
+		for _, b := range sc.Blocks {
+			if b.Mailbox == "" {
+				b.Mailbox = "main"
+			}
+			if b.Type == "record" && !slices.Contains(out, b.Mailbox) {
+				out = append(out, b.Mailbox)
+			}
+		}
+	}
+	for _, n := range f.Nodes {
+		for _, a := range n.Accounts {
+			add(a.Scenario)
+			for _, l := range a.Lines {
+				add(l.Scenario)
+			}
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
 // played calls f with every file name in a block, at any depth.
 func played(v any, f func(string)) {
 	switch v := v.(type) {

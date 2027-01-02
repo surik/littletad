@@ -13,7 +13,7 @@
 #
 # Optional in .env:
 #   PROMPT_LANG=de                language of the voice prompts: en, de, ru
-#   TZ=Europe/Berlin              time zone of the times in mails
+#   TZ=Europe/Berlin              time zone of the times in mails and chats
 #   MESSAGES_DAYS=30              messages are deleted after so many days
 #   WEB_PORT=8080                 the page's port
 #   WEB_DOMAIN=pbx.example.org    HTTPS with a certificate from Let's Encrypt
@@ -44,12 +44,26 @@ services:
       TAD_NODES_URL: ${WEB_NODES:+wss://${WEB_DOMAIN:-}/v1/node}
       TAD_MESSAGES_DAYS: ${MESSAGES_DAYS:-0}
       TAD_SPEECH_URL: ${COMPOSE_PROFILES:+http://speech:8090}
+      TAD_BOT_URL: http://bot:8091
       TZ: ${TZ:-}
-    networks: [default, speech]
+    networks: [default, speech, bot]
     volumes:
       - config:/var/lib/littletad/config
       - recordings:/var/lib/littletad/recordings
       - sounds:/var/lib/littletad/sounds
+
+  # brings the messages to Telegram, once the page has given it a token; until
+  # then it talks to nobody outside
+  bot:
+    image: ${TAD_BOT_IMAGE:-ghcr.io/surik/tad-bot:${TAD_VERSION:-latest}}
+    restart: unless-stopped
+    logging: {driver: local}
+    environment:
+      TAD_LOG_FORMAT: ${TAD_LOG_FORMAT:-text}
+      TZ: ${TZ:-}
+    volumes:
+      - bot:/var/lib/littletad/bot
+    networks: [bot]
 
   # copies the voice prompts and exits
   prompts:
@@ -219,6 +233,8 @@ networks:
   # no way out: what is spoken stays on this machine
   speech:
     internal: true
+  # only the control plane may reach the bot: it asks nobody for a password
+  bot:
 
 volumes:
   config:      # your SIP accounts, scenarios, mail settings
@@ -226,4 +242,5 @@ volumes:
   sounds:      # your own sound files
   prompts:     # the voice prompts
   voices:      # for speech from text
+  bot:         # the bot's token, and who gets the messages
   caddy-data:

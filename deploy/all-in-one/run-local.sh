@@ -92,7 +92,7 @@ if [ -z "${SKIP_BUILD:-}" ]; then
 fi
 prompts="image (espeak-ng)"
 # every service but these is a node
-nodes="$(c config --services | grep -vxE 'control|caddy|speech|voices' | sort)"
+nodes="$(c config --services | grep -vxE 'control|caddy|bot|speech|voices' | sort)"
 [ -n "$nodes" ] || { echo "no nodes in the stack" >&2; exit 1; }
 
 # On a Mac the prompts made with `say` (demo/make-sounds.sh) sound better

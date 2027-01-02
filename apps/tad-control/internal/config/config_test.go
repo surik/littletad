@@ -7,8 +7,11 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+
+	"littletad/tad-control/internal/proto"
 )
 
 func write(t *testing.T, dir, name, text string) string {
@@ -140,5 +143,14 @@ func TestAllowFrom(t *testing.T) {
 		if got := strings.Contains(string(b), "allow_from"); got != (want != "") || !strings.Contains(string(b), want) {
 			t.Errorf("%s: sent %s", in, b)
 		}
+	}
+}
+
+func TestMailboxes(t *testing.T) {
+	f := &File{Nodes: map[string]NodeFile{"home": {Accounts: []proto.Account{{
+		Scenario: json.RawMessage(`{"blocks":{"a":{"type":"record"},"b":{"type":"record","mailbox":"sales"},"c":{"type":"menu","mailbox":"no"}}}`),
+		Lines:    []proto.Line{{Scenario: json.RawMessage(`{"blocks":{"a":{"type":"record","mailbox":"alice"}}}`)}, {}}}}}}}
+	if got := f.Mailboxes(); !slices.Equal(got, []string{"alice", "main", "sales"}) {
+		t.Error(got)
 	}
 }

@@ -53,6 +53,20 @@ services:
       TAD_NODES_URL: ${WEB_NODES:+wss://${WEB_DOMAIN:-}/v1/node}
       # messages are deleted after so many days, heard or not; 0: never
       TAD_MESSAGES_DAYS: ${MESSAGES_DAYS:-0}
+      TAD_BOT_URL: http://bot:8091
+    networks: [default, bot]
+
+  # brings the messages to Telegram, once the page has given it a token
+  # (README.md, "Telegram"); until then it talks to nobody outside
+  bot:
+    image: ${TAD_BOT_IMAGE:-tad-bot:demo}
+    restart: unless-stopped
+    environment:
+      TAD_LOG_FORMAT: ${TAD_LOG_FORMAT:-json}
+      TZ: ${TZ:-}
+    volumes:
+      - bot:/var/lib/littletad/bot
+    networks: [bot]
 
   caddy:
     image: caddy:2
@@ -89,8 +103,14 @@ services:
       - "5060:5060/tcp"
       - "4000-4049:4000-4049/udp"
 
+networks:
+  # only the control plane may reach the bot: it asks nobody for a password
+  bot:
+
 volumes:
   caddy-data:
+  # the bot's token, and who gets the messages
+  bot:
   # the messages callers left; a directory for each node
   recordings:
   # your own sound files, put there on the page
