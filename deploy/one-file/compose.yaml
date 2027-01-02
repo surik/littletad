@@ -24,7 +24,7 @@
 #                                 (else that of PROMPT_LANG)
 #   WEB_NODES=1                   nodes on other machines may connect, those added on
 #                                 the page under Nodes; only with WEB_DOMAIN
-#   TAD_VERSION=0.5               stay with one version; else the newest
+#   TAD_VERSION=0.6               stay with one version; else the newest
 name: littletad
 
 services:

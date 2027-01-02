@@ -12,7 +12,7 @@ over public networks without traditional telephone infrastructure.
 
 *A little phone system you can run yourself.*
 
-> Status: early. The latest release is 0.5.1, and the formats of the
+> Status: early. The latest release is 0.6.0, and the formats of the
 > configuration and of scenarios may still change. `tad-node` runs calls by
 > scenarios ([apps/tad-node](apps/tad-node/README.md)); `tad-control` (the control plane,
 > [apps/tad-control](apps/tad-control/README.md)) talks to nodes over WebSocket
