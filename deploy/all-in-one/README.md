@@ -1,6 +1,6 @@
 # Compose stack (LittleTAD all-in-one)
 
-The control plane prototype (`apps/tad-control`), a media node and Caddy,
+The control plane (`apps/tad-control`), a media node and Caddy,
 each in its own container, with the demo: an IVR menu, conferences by PIN, an
 office with opening hours, an answering machine and hold music, with English prompts (German or Russian: `PROMPT_LANG=de` or
 `ru` for `build.sh` and `run-local.sh`). For trying the server and for
@@ -288,7 +288,7 @@ left. Copies in your mailbox are not touched.
 
 ### A node on another machine
 
-The server has the page, and a node stands somewhere else, next to your router
+The control plane is on a server, and a node stands somewhere else, next to your router
 for example. It connects to the server, so nothing has to be opened where it is,
 and calls and their sound do not go through the server.
 

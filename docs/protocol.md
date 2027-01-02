@@ -9,7 +9,9 @@ the calls of an account itself, step by step, with the media primitives
 of section 4.3. The node knows nothing about customers, tariffs or
 billing.
 
-Status: draft. What the node implements so far is in section 9.
+Status: draft. What the node implements so far is in section 9. It is the
+inside of LittleTAD, not a promise to other programs: it may change with any
+release, so the node and the control plane should be of the same version.
 
 Two channels:
 
@@ -793,7 +795,7 @@ node → room.closed     R-1234
 ## 9. Implementation status
 
 Node (`apps/tad-node/src/remote.c`, `ws.c`, with the core in `node.c`,
-`accounts.c`, `settings.c`) and control plane prototype
+`accounts.c`, `settings.c`) and control plane
 (`apps/tad-control/`):
 
 | Area | Implemented | Not yet |
@@ -813,7 +815,7 @@ Accounts come from `node.configure`, or from the node's config file
 "control_plane"` hands the calls of an account to the control plane, with
 its `scenario` as the fallback.
 
-The control plane prototype sends the accounts of its accounts file, each
+The control plane sends the accounts of its accounts file, each
 with its scenario, and follows the calls the nodes run: its status page
 shows each node's load, drain state, account registrations and calls with
 the block each is in. It drains a node with `POST /api/drain?node=ID`. It

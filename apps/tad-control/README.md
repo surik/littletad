@@ -1,4 +1,4 @@
-# tad-control (prototype)
+# tad-control
 
 The LittleTAD control plane. Sends nodes their SIP accounts with the scenario of each
 ([docs/protocol.md](../../docs/protocol.md)), follows their calls, and can
@@ -13,7 +13,8 @@ docker build -t tad-control .
 Its accounts file lists the accounts of each node, by node id (`nodes`; a node
 that is not listed gets none), each with a scenario inline or as a file name
 ([demo/accounts.json](../../demo/accounts.json)).
-The status page updates itself every two seconds. What is wrong (a failed
+Its web page, the control panel, is described in [docs/control-panel.md](../../docs/control-panel.md).
+It updates itself every two seconds. What is wrong (a failed
 registration, a node that is not connected or is draining) is on top of every
 tab. The tabs, each with an address of its own:
 

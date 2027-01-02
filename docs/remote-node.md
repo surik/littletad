@@ -2,13 +2,13 @@
 
 Status: built. The protocol is in [protocol.md](protocol.md), 2.1 and 3.5; how to set it
 up is in [deploy/all-in-one](../deploy/all-in-one/README.md#a-node-on-another-machine).
-This page says why it is as it is. Tested with containers that share nothing, not yet on
-two real machines.
+This page says why it is as it is. Tested with containers that share nothing, and tried
+with a real server and a Mac at home.
 
 ## What it is for
 
-The node stands at home next to the router, the control plane and its page on a
-server; or one page for nodes in several places. Calls and sound stay between the
+The node stands at home next to the router, the control plane on a
+server; or one control plane for nodes in several places. Calls and sound stay between the
 node and the provider, as now.
 
 Before step 1 this worked half: accounts, scenarios and rooms reach the node, calls are

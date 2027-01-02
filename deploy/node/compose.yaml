@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT-0
 #
 # LittleTAD, a node on another machine: it takes the calls where it stands, next
-# to your router for example, and its server has the page. Put this file into an
+# to your router for example, and the control plane is on a server. Put this file into an
 # empty folder, with a file .env next to it. "Add node…" on the page, under
 # Nodes, makes both; by hand .env is:
 #

@@ -14,32 +14,35 @@ over public networks without traditional telephone infrastructure.
 
 > Status: early. The latest release is 0.5.1, and the formats of the
 > configuration and of scenarios may still change. `tad-node` runs calls by
-> scenarios ([apps/tad-node](apps/tad-node/README.md)); `tad-control` (a prototype,
+> scenarios ([apps/tad-node](apps/tad-node/README.md)); `tad-control` (the control plane,
 > [apps/tad-control](apps/tad-control/README.md)) talks to nodes over WebSocket
 > ([docs/protocol.md](docs/protocol.md)), sends them their SIP accounts with
 > their scenarios, follows the calls, and can drive calls step by step.
-> Messages callers leave are played, downloaded and deleted on the status page,
+> Messages callers leave are played, downloaded and deleted in the control panel,
 > and can be mailed, or sent to Telegram (`tad-notification`, [apps/tad-notification](apps/tad-notification/README.md)).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/status-dark.webp">
-  <img src="docs/images/status-light.webp" alt="The status page, with tabs for calls, rooms, messages, accounts, scenarios, sounds and nodes: a conference room with three callers, a call leaving a message, one in the menu, and the calls that ended recently">
+  <img src="docs/images/status-light.webp" alt="The control panel, with tabs for calls, rooms, messages, accounts, scenarios, sounds and nodes: a conference room with three callers, a call leaving a message, one in the menu, and the calls that ended recently">
 </picture>
 
-*The status page, with made-up numbers.*
+*The control panel, with made-up numbers.*
+
+**Documentation**: [the control panel, tab by tab](docs/control-panel.md) ·
+[the parts and where the data is](docs/components.md) · [everything else](docs/README.md)
 
 ## Repository
 
 ```
-apps/tad-node/     media node (C): SIP, RTP, scenarios, rooms; its README has build, run, configuration
-apps/tad-control/  control plane prototype (Go): accounts with scenarios to nodes, status page
-apps/tad-notification/  messages in Telegram (Go)
-apps/tad-speech/   optional (Go, with Piper): sounds from text for the page
-docs/              protocol, scenario format, specification, mockups, brand (docs/brand)
-deploy/            how it is run: one file to install it, and a compose stack to develop it
-tests/             tests that run the built images: SIP/RTP suite, compose stack, installation
-.github/           CI: the same checks on every push
-demo/              answering machine, IVR menu and PIN conferences to try by hand
+apps/tad-node/           media node (C): SIP, RTP, scenarios, rooms; its README has build, run, configuration
+apps/tad-control/        control plane (Go): gives the nodes their accounts and scenarios, has the control panel (a web page)
+apps/tad-notification/   messages in Telegram (Go)
+apps/tad-speech/         optional (Go, with Piper): makes sound files from text, for the control panel
+docs/                    control panel, parts, protocol, scenario format, specification, mockups, brand (docs/brand)
+deploy/                  how it is run: one file to install it, and a compose stack to develop it
+tests/                   tests that run the built images: SIP/RTP suite, compose stack, installation
+.github/                 CI: the same checks on every push
+demo/                    answering machine, IVR menu and PIN conferences to try by hand
 ```
 
 Every service is called `tad-<name>` and lives under `apps/`; a new service

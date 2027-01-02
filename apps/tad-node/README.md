@@ -158,7 +158,7 @@ these are set in the environment:
 | `TAD_FILES` | `remote` for a node on another machine: it loads your sounds from the control plane into `TAD_CACHE_DIR` (default `/var/lib/littletad/cache`), and sends messages and recordings of rooms there, after which it deletes them (protocol.md 3.5); `shared`, the default, when both see the same directories |
 | `TAD_NODE_TOKEN` | its token; a must where the control plane is reached through a proxy |
 
-The prototype control plane is in [apps/tad-control](../tad-control/README.md).
+The control plane is in [apps/tad-control](../tad-control/README.md).
 
 
 ## Scenarios

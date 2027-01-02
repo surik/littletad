@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Yury Gargay
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Command control is the prototype control plane: media nodes connect to
+// Command control is the control plane: media nodes connect to
 // it over WebSocket (docs/protocol.md), and it sends them their accounts
 // with the scenario of each (internal/config); the nodes run the calls and
 // report them. A status page lists the conference rooms with their

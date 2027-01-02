@@ -120,7 +120,7 @@ DTMF works as RFC 4733 (the softphone default), SIP INFO or in-band tones.
 demo/run.sh --remote
 ```
 
-The same numbers, but the accounts come from the control plane prototype
+The same numbers, but the accounts come from the control plane
 in `apps/tad-control/` (Go, needs `brew install go`): it reads
 [accounts.json](accounts.json) and sends the node each account with its
 scenario (`menu.json`, `conf.json`, `meeting.json`, `office.json`, `voicemail.json`, and `support.json` for
