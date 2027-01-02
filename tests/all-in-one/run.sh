@@ -87,7 +87,7 @@ def is_object(line):
         o = json.loads(line)
     except ValueError:
         return False
-    if not isinstance(o, dict) or o.get("app") not in ("node", "control", "caddy", "bot", "speech"):
+    if not isinstance(o, dict) or o.get("app") not in ("node", "control", "caddy", "notification", "speech"):
         return False
     apps.add(o["app"])
     return True
@@ -97,7 +97,7 @@ for l in bad[:5]:
 if len(apps) < 4:
     print("log lines from", sorted(apps), "only", file=sys.stderr)
 sys.exit(1 if bad or len(apps) < 4 else 0)'
-echo "stack log lines are JSON, from node, control, bot and caddy"
+echo "stack log lines are JSON, from node, control, notification and caddy"
 
 start=$(date +%s)
 c stop -t 10 >/dev/null

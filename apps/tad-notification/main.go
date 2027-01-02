@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Yury Gargay
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Command tad-bot brings the messages callers leave into a chat: at Telegram
+// Command tad-notification brings the messages callers leave into a chat: at Telegram
 // so far, with a bot of one's own.
 //
 // The control plane talks to it, never the other way round:
@@ -46,9 +46,9 @@ import (
 	"time"
 	_ "time/tzdata"
 
-	"littletad/tad-bot/internal/bot"
-	"littletad/tad-bot/internal/opus"
-	"littletad/tad-bot/internal/telegram"
+	"littletad/tad-notification/internal/bot"
+	"littletad/tad-notification/internal/opus"
+	"littletad/tad-notification/internal/telegram"
 )
 
 // version is set by the build (-ldflags "-X main.version=1.2.3"), from git.
@@ -58,13 +58,13 @@ const maxBody = 16 << 20 // the list of messages
 
 func main() {
 	listen := flag.String("listen", ":8091", "address to listen on")
-	dir := flag.String("data", "/var/lib/littletad/bot", "directory for the tokens and the chats")
+	dir := flag.String("data", "/var/lib/littletad/notification", "directory for the tokens and the chats")
 	api := flag.String("telegram-api", envOr("TAD_TELEGRAM_API", telegram.API), "Telegram's server, or one of your own (default from TAD_TELEGRAM_API)")
 	encoder := flag.String("opusenc", "opusenc", "the program that makes voice messages")
 	logFormat := flag.String("log-format", envOr("TAD_LOG_FORMAT", "text"), "log lines: text or json (default from TAD_LOG_FORMAT)")
 	flag.Parse()
 	if err := setupLog(*logFormat); err != nil {
-		fmt.Fprintln(os.Stderr, "bot:", err)
+		fmt.Fprintln(os.Stderr, "notification:", err)
 		os.Exit(2)
 	}
 	zone := os.Getenv("TZ")
@@ -257,7 +257,7 @@ func setupLog(format string) error {
 				return a
 			},
 		})
-		slog.SetDefault(slog.New(h).With("app", "bot"))
+		slog.SetDefault(slog.New(h).With("app", "notification"))
 	default:
 		return fmt.Errorf("log format %q: text or json", format)
 	}

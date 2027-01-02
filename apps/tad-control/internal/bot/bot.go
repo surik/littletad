@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Yury Gargay
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Package bot keeps the bot (apps/tad-bot) informed, which brings the messages
+// Package bot keeps the bot (apps/tad-notification) informed, which brings the messages
 // into chats: it says which there are, hands over the recordings the bot wants,
 // and does what people have pressed there. There may be no bot: a nil *Client.
 package bot

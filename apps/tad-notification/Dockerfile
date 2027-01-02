@@ -11,7 +11,7 @@ COPY internal ./internal
 RUN CGO_ENABLED=0 go vet ./... && CGO_ENABLED=0 go test ./...
 ARG VERSION=dev
 ARG TARGETARCH
-RUN CGO_ENABLED=0 GOARCH=$TARGETARCH go build -ldflags "-s -w -X main.version=$VERSION" -o /out/tad-bot . \
+RUN CGO_ENABLED=0 GOARCH=$TARGETARCH go build -ldflags "-s -w -X main.version=$VERSION" -o /out/tad-notification . \
  && mkdir /out/licenses && cp /usr/local/go/LICENSE /out/licenses/go
 
 FROM debian:trixie-slim
@@ -20,11 +20,11 @@ FROM debian:trixie-slim
 RUN apt-get update -qq \
  && apt-get install -y -qq --no-install-recommends opus-tools >/dev/null \
  && rm -rf /var/lib/apt/lists/* \
- && useradd --system --uid 10001 tad-bot \
- && mkdir -p /var/lib/littletad/bot && chown tad-bot /var/lib/littletad/bot && chmod 0700 /var/lib/littletad/bot
-COPY --from=build /out/tad-bot /usr/local/bin/tad-bot
-COPY --from=build /out/licenses/ /usr/share/doc/tad-bot/
+ && useradd --system --uid 10001 tad-notification \
+ && mkdir -p /var/lib/littletad/notification && chown tad-notification /var/lib/littletad/notification && chmod 0700 /var/lib/littletad/notification
+COPY --from=build /out/tad-notification /usr/local/bin/tad-notification
+COPY --from=build /out/licenses/ /usr/share/doc/tad-notification/
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
-USER tad-bot
+USER tad-notification
 EXPOSE 8091
-ENTRYPOINT ["tad-bot"]
+ENTRYPOINT ["tad-notification"]

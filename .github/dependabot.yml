@@ -23,7 +23,7 @@ updates:
   # the base images
   - package-ecosystem: docker
     directories:
-      - /apps/tad-bot
+      - /apps/tad-notification
       - /apps/tad-control
       - /apps/tad-node
       - /deploy/all-in-one

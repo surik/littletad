@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"littletad/tad-bot/internal/bot"
+	"littletad/tad-notification/internal/bot"
 )
 
 const token = "123456789:AAtesttesttesttesttesttesttesttest"

@@ -1,4 +1,4 @@
-# tad-bot
+# tad-notification
 
 Brings the messages callers leave into a chat, as voice messages. So far that is
 Telegram, with a bot of your own. How to set it up:
@@ -27,7 +27,7 @@ network; do not publish the port.
 | Option | Environment | |
 |---|---|---|
 | `-listen` | | address, `:8091` |
-| `-data` | | directory for the token, the chats and what was sent where: `telegram.json`, readable for its owner only; `/var/lib/littletad/bot` |
+| `-data` | | directory for the token, the chats and what was sent where: `telegram.json`, readable for its owner only; `/var/lib/littletad/notification` |
 | `-telegram-api` | `TAD_TELEGRAM_API` | Telegram's server, or [one of your own](https://github.com/tdlib/telegram-bot-api) |
 | `-opusenc` | | the program, `opusenc` |
 | `-log-format` | `TAD_LOG_FORMAT` | `text` or `json`; neither has the token or a caller's number |
@@ -46,6 +46,6 @@ only.
 ## Test
 
 ```bash
-cd apps/tad-bot && go test ./...            # without opusenc and Telegram
+cd apps/tad-notification && go test ./...            # without opusenc and Telegram
 tests/all-in-one/run.sh -k telegram         # in the stack, with a server that answers as Telegram does
 ```

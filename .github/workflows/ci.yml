@@ -51,13 +51,13 @@ jobs:
       - run: go vet ./...
       - run: go test -race ./...
 
-  bot:
-    name: tad-bot
+  notification:
+    name: tad-notification
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
       run:
-        working-directory: apps/tad-bot
+        working-directory: apps/tad-notification
     steps:
       - uses: actions/checkout@v7
         with:
@@ -186,7 +186,7 @@ jobs:
   publish:
     name: images, ${{ matrix.arch }}
     if: github.event_name == 'push'
-    needs: [control, bot, sip, stack]
+    needs: [control, notification, sip, stack]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     permissions:
@@ -227,7 +227,7 @@ jobs:
           version="${GITHUB_REF_NAME#v}"
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           # the node without the demo prompts: they are in tad-prompts
-          for local in tad-node:plain tad-prompts:demo tad-control:demo tad-bot:demo tad-speech:demo; do
+          for local in tad-node:plain tad-prompts:demo tad-control:demo tad-notification:demo tad-speech:demo; do
             name="${local%%:*}"
             image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/$name:$version-$ARCH"
             echo "FROM $local" | docker build -t "$image" \
@@ -258,7 +258,7 @@ jobs:
             tags+=("${version%.*}" latest)
           fi
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          for name in tad-node tad-prompts tad-control tad-bot tad-speech; do
+          for name in tad-node tad-prompts tad-control tad-notification tad-speech; do
             image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/$name"
             args=()
             for t in "${tags[@]}"; do args+=(-t "$image:$t"); done

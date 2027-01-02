@@ -9,7 +9,7 @@
 #
 #   tests/one-file/run.sh              # build the images and test them
 #   SKIP_BUILD=1 tests/one-file/run.sh
-# TAD_NODE_IMAGE, TAD_CONTROL_IMAGE, TAD_BOT_IMAGE, TAD_PROMPTS_IMAGE, TAD_SPEECH_IMAGE: other images than
+# TAD_NODE_IMAGE, TAD_CONTROL_IMAGE, TAD_NOTIFICATION_IMAGE, TAD_PROMPTS_IMAGE, TAD_SPEECH_IMAGE: other images than
 # those of deploy/all-in-one/build.sh.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -38,7 +38,7 @@ docker build -q -t tad-tests "$root/tests/sip" >/dev/null
 # the published ones have no demo prompts in the node
 export TAD_NODE_IMAGE="${TAD_NODE_IMAGE:-tad-node:plain}"
 export TAD_CONTROL_IMAGE="${TAD_CONTROL_IMAGE:-tad-control:demo}"
-export TAD_BOT_IMAGE="${TAD_BOT_IMAGE:-tad-bot:demo}"
+export TAD_NOTIFICATION_IMAGE="${TAD_NOTIFICATION_IMAGE:-tad-notification:demo}"
 export TAD_PROMPTS_IMAGE="${TAD_PROMPTS_IMAGE:-tad-prompts:demo}"
 export TAD_SPEECH_IMAGE="${TAD_SPEECH_IMAGE:-tad-speech:demo}"
 

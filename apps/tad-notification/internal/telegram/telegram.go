@@ -20,7 +20,7 @@ import (
 	"strings"
 	"time"
 
-	"littletad/tad-bot/internal/bot"
+	"littletad/tad-notification/internal/bot"
 )
 
 // API is Telegram's own server.

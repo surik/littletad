@@ -44,9 +44,9 @@ services:
       TAD_NODES_URL: ${WEB_NODES:+wss://${WEB_DOMAIN:-}/v1/node}
       TAD_MESSAGES_DAYS: ${MESSAGES_DAYS:-0}
       TAD_SPEECH_URL: ${COMPOSE_PROFILES:+http://speech:8090}
-      TAD_BOT_URL: http://bot:8091
+      TAD_NOTIFICATION_URL: http://notification:8091
       TZ: ${TZ:-}
-    networks: [default, speech, bot]
+    networks: [default, speech, notification]
     volumes:
       - config:/var/lib/littletad/config
       - recordings:/var/lib/littletad/recordings
@@ -54,16 +54,16 @@ services:
 
   # brings the messages to Telegram, once the page has given it a token; until
   # then it talks to nobody outside
-  bot:
-    image: ${TAD_BOT_IMAGE:-ghcr.io/surik/tad-bot:${TAD_VERSION:-latest}}
+  notification:
+    image: ${TAD_NOTIFICATION_IMAGE:-ghcr.io/surik/tad-notification:${TAD_VERSION:-latest}}
     restart: unless-stopped
     logging: {driver: local}
     environment:
       TAD_LOG_FORMAT: ${TAD_LOG_FORMAT:-text}
       TZ: ${TZ:-}
     volumes:
-      - bot:/var/lib/littletad/bot
-    networks: [bot]
+      - notification:/var/lib/littletad/notification
+    networks: [notification]
 
   # copies the voice prompts and exits
   prompts:
@@ -234,7 +234,7 @@ networks:
   speech:
     internal: true
   # only the control plane may reach the bot: it asks nobody for a password
-  bot:
+  notification:
 
 volumes:
   config:      # your SIP accounts, scenarios, mail settings
@@ -242,5 +242,5 @@ volumes:
   sounds:      # your own sound files
   prompts:     # the voice prompts
   voices:      # for speech from text
-  bot:         # the bot's token, and who gets the messages
+  notification:         # the bot's token, and who gets the messages
   caddy-data:

@@ -4,7 +4,7 @@
 # Build the images of the compose stack: the node image first, then the
 # demo node (prompts, base configuration) on top of it, the control plane, and the bot;
 # tad-node:plain is the demo node without the prompts (the published image).
-#   deploy/all-in-one/build.sh                       # tad-node:demo, tad-node:plain, tad-control:demo, tad-bot:demo
+#   deploy/all-in-one/build.sh                       # tad-node:demo, tad-node:plain, tad-control:demo, tad-notification:demo
 #   NODE_IMAGE=tad-node:asan deploy/all-in-one/build.sh
 #   deploy/all-in-one/build.sh speech                # only tad-speech:demo (compose.speech.yaml); no other builds it
 #   deploy/all-in-one/build.sh prompts               # only tad-prompts:demo: the prompts by Piper, for deploy/one-file
@@ -35,5 +35,5 @@ docker build $q --build-arg NODE_IMAGE="$base" --build-arg PROMPT_LANG="${PROMPT
 docker build $q --build-arg NODE_IMAGE="$base" --target node \
   -f "$root/deploy/all-in-one/node.Dockerfile" -t tad-node:plain "$root" >/dev/null
 docker build $q --build-arg VERSION="$version" -f "$root/deploy/all-in-one/control.Dockerfile" -t tad-control:demo "$root" >/dev/null
-docker build $q --build-arg VERSION="$version" -t tad-bot:demo "$root/apps/tad-bot" >/dev/null
-echo "tad-node:demo tad-node:plain tad-control:demo tad-bot:demo ($version)"
+docker build $q --build-arg VERSION="$version" -t tad-notification:demo "$root/apps/tad-notification" >/dev/null
+echo "tad-node:demo tad-node:plain tad-control:demo tad-notification:demo ($version)"

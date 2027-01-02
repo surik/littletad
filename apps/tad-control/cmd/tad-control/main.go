@@ -98,11 +98,11 @@
 //	POST /api/mail/test    a test mail with those in the body
 //	POST /api/mail/off     no more mail; the settings are deleted
 //
-// With -bot URL (or TAD_BOT_URL), the bot (apps/tad-bot), the messages also come
+// With -notification URL (or TAD_NOTIFICATION_URL), apps/tad-notification, the messages also come
 // into chats (README.md, "Telegram"). Its settings are with the bot; with
 // -page-password the page has them, and hands on what is asked below
 //
-//	/api/bot/telegram      as /settings/telegram of apps/tad-bot
+//	/api/bot/telegram      as /settings/telegram of apps/tad-notification
 //
 // With -messages-days N (or TAD_MESSAGES_DAYS) messages older than N days are
 // deleted, heard or not.
@@ -162,7 +162,7 @@ func main() {
 	recordings := flag.String("recordings", "", "directory the nodes record into, each in a directory named by its id (voicemail)")
 	soundsDir := flag.String("sounds", "", "directory of your own sound files, the nodes' sounds directory; the page changes them if it can be written")
 	speechURL := flag.String("speech", envOr("TAD_SPEECH_URL", ""), "address of the speech server, for sounds from text on the page (default from TAD_SPEECH_URL; none: no such thing)")
-	botURL := flag.String("bot", envOr("TAD_BOT_URL", ""), "address of the bot that brings messages into chats (default from TAD_BOT_URL; none: no such thing)")
+	botURL := flag.String("notification", envOr("TAD_NOTIFICATION_URL", ""), "address of tad-notification, whose bot brings messages into chats (default from TAD_NOTIFICATION_URL; none: no such thing)")
 	callsFile := flag.String("calls", "", "file to keep the ended calls in (default: none, they are gone after a restart)")
 	callsDays := flag.Int("calls-days", 90, "days a call stays in the -calls file; 0: for ever")
 	messagesDays := flag.String("messages-days", envOr("TAD_MESSAGES_DAYS", "0"), "days a message is kept, heard or not; 0: until it is deleted by hand (default from TAD_MESSAGES_DAYS)")
@@ -298,7 +298,7 @@ func main() {
 		Mailboxes: func() []string { return store.File().Mailboxes() }, Health: func() bot.Health { return health(reg.Snapshot()) },
 		Page: os.Getenv("TAD_PAGE_URL")})
 	if err != nil {
-		fatal("bot", err)
+		fatal("notification", err)
 	}
 	working, stopWorking := context.WithCancel(context.Background())
 	defer stopWorking()

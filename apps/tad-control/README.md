@@ -174,8 +174,8 @@ curl -X POST 'localhost:8080/api/mail/off'                      # deletes the se
 
 `mail.json` has `server`, `user`, `password`, `from`, `to`, `page` and `zone`.
 
-With `-bot URL` (or `TAD_BOT_URL`), the address of the bot
-([tad-bot](../tad-bot/README.md)), the messages come into chats, too. The bot has its
+With `-notification URL` (or `TAD_NOTIFICATION_URL`), the address of the service with the bot
+([tad-notification](../tad-notification/README.md)), the messages come into chats, too. The bot has its
 settings itself; `/api/bot/telegram` and what is below it hand the page's requests on
 to it, with `-page-password` only. What is pressed in a chat is done here: a message
 is marked as heard, or deleted.

@@ -68,7 +68,7 @@ server of theirs.
 |---|---|---|
 | `control` | `tad-control:demo` | the control plane, listening on 8080 inside the stack only; reads `/etc/littletad/accounts.json` ([accounts.json](accounts.json): the demo numbers) |
 | `caddy` | `caddy:2` | the web server in front of the control plane's page ([caddy.sh](caddy.sh)); the only service that publishes the page (8080) |
-| `bot` | `tad-bot:demo` | brings the messages to [Telegram](#telegram); does nothing until it has a token |
+| `notification` | `tad-notification:demo` | brings the messages to [Telegram](#telegram); does nothing until it has a token |
 | `speech` | `tad-speech:demo` | only with [compose.speech.yaml](compose.speech.yaml): [speech from text](#speech-from-text) |
 | `speedport` | `tad-node:demo` | the media node, its id is the service name: SIP 5060, RTP 4000–4049 (25 calls: a call takes two ports); published on the host under the same numbers |
 
@@ -128,7 +128,7 @@ Every push to `main` that passes the tests, and every version tag, puts the
 images of the stack into the GitHub container registry, for amd64 and
 arm64 (a Raspberry Pi 4 or 5 with a 64-bit system):
 `ghcr.io/OWNER/tad-node`, `ghcr.io/OWNER/tad-control`,
-`ghcr.io/OWNER/tad-bot` (messages in Telegram),
+`ghcr.io/OWNER/tad-notification` (messages in Telegram),
 `ghcr.io/OWNER/tad-speech` (speech from text, without its voices) and
 `ghcr.io/OWNER/tad-prompts` (the voice prompts in three languages, for the
 one-file installation; Piper speaks them when the image is built
@@ -415,7 +415,7 @@ what is new, `/status` says whether the nodes and accounts are well.
   deleted here. Delete it in the chat yourself.
 - Voices and numbers of your callers go through Telegram's servers, unless you choose the notice,
   and chats with bots are not end-to-end encrypted.
-- "Turn off" deletes the token and the chats here. The token is in the volume `bot`,
+- "Turn off" deletes the token and the chats here. The token is in the volume `notification`,
   readable for the bot only, and never shown. If somebody else has seen it, `/revoke` at
   @BotFather gives you a new one.
 

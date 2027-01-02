@@ -7,7 +7,7 @@
 # that is added on the page, with the files the page gives for it.
 #
 #   tests/remote-node/run.sh              # build the images and test them
-#   SKIP_BUILD=1 tests/remote-node/run.sh # TAD_NODE_IMAGE, TAD_CONTROL_IMAGE, TAD_BOT_IMAGE
+#   SKIP_BUILD=1 tests/remote-node/run.sh # TAD_NODE_IMAGE, TAD_CONTROL_IMAGE, TAD_NOTIFICATION_IMAGE
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 root="$(cd "$here/../.." && pwd)"
